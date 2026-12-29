@@ -1,0 +1,14 @@
+_arquivo/
+backup/
+extras/
+publicar/
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.env*
+service-worker.js
+manifest.webmanifest
+app-icon.svg
+apple-touch-icon.png
+publicar.zip

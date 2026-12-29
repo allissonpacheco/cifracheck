@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080f1c">
+  <meta name="description" content="Caderno de cifras, playlists, palco e afinador offline.">
+  <title>Cifracheck ? Caderno Sertanejo</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./app-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles/theme.css">
+  <link rel="stylesheet" href="./styles/views.css">
+  <link rel="stylesheet" href="./styles/tuner.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+
+
+<div class="app-shell">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+      <div>
+        <h1>Caderno Sertanejo v4.0</h1>
+        <p>26 faixas • 54 entradas • Zero pestana</p>
+      </div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-row">
+        <span>Progresso (únicas)</span>
+        <strong id="progress-label">0 / 49</strong>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+
+    <input type="text" id="search-box" class="search-input" placeholder="Buscar música, artista, tom ou batida..." />
+
+    <div class="filter-chips" id="filter-chips">
+      <button class="chip active" data-filter="all">Todas (54)</button>
+      <button class="chip" data-filter="ready">Prontas</button>
+      <button class="chip" data-filter="pending">Pendentes</button>
+      <button class="chip" data-filter="capo">Com Capo</button>
+      <button class="chip" data-filter="dup">Duplicatas (5)</button>
+    </div>
+
+    <div class="song-list" id="song-list"></div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <header class="topbar">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="stage">Tocar</button>
+        <button class="tab-btn active" data-tab="editor">1. Editor da Música</button>
+        <button class="tab-btn" data-tab="book">2. Caderno A4 (PDF)</button>
+        <button class="tab-btn" data-tab="audit">3. Auditoria & Backup</button>
+      </div>
+      <div class="top-actions">
+        <button class="btn btn-sm" id="btn-export-json">Exportar JSON</button>
+        <button class="btn btn-sm" id="btn-import-json">Importar JSON</button>
+        <input type="file" id="file-import" accept=".json" class="hidden" />
+        <button class="btn btn-primary btn-sm" id="btn-quick-pdf"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></svg>Gerar PDF A4</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- TAB 1: EDITOR -->
+      <section id="tab-stage" class="stage-shell"><div id="stage-root"></div></section>
+      <!-- TAB 1: EDITOR -->
+      <section id="tab-editor">
+        <div class="glass-card" id="editor-header"></div>
+
+        <div class="editor-split">
+          <!-- Input -->
+          <div class="glass-card" style="margin-bottom:0;">
+            <div class="pane-head">
+              <h3>Cole a cifra do Cifra Club aqui</h3>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button class="btn btn-sm" id="btn-demo-g">Exemplo G/D/Em/C</button>
+                <button class="btn btn-sm btn-amber" id="btn-demo-eb">Testar Zero Pestana (Eb)</button>
+                <button class="btn btn-sm" id="btn-clear-song">Limpar</button>
+              </div>
+            </div>
+            <textarea id="raw-input" class="paste-box" spellcheck="false" placeholder="1. Clique em 'Abrir no Cifra Club ↗' acima.&#10;2. Selecione letra + acordes na página e copie (Ctrl+C).&#10;3. Cole aqui (Ctrl+V).&#10;&#10;O app automaticamente:&#10;• mantém cada acorde exatamente acima da sílaba;&#10;• calcula o melhor Capotraste (0–7) para ZERO pestana;&#10;• troca F→F7M, B→B7, Bm→Bm7 e Dm7→Dm aberto;&#10;• remove tablaturas E|--- e simplifica baixos (/F#, /G, /B);&#10;• desenha os diagramas SVG exatos da música!"></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px; flex-wrap:wrap;">
+              <span style="font-size:11px; color:var(--text-muted);" id="input-stats">0 linhas • 0 acordes</span>
+              <button class="btn btn-sm" id="btn-copy-processed">Copiar cifra processada</button>
+            </div>
+          </div>
+
+          <!-- Live Preview -->
+          <div>
+            <div id="live-audit-banner" class="audit-banner">Cole uma cifra ou clique em <strong>Exemplo G/D/Em/C</strong> para testar.</div>
+            <div class="paper-frame">
+              <div class="a4-page single-card-preview" id="live-preview-container"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: FULL A4 BOOK -->
+      <section id="tab-book" class="hidden">
+        <div class="glass-card print-toolbar">
+          <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; font-size:12.2px;">
+            <label class="toggle-label"><input type="checkbox" id="opt-include-pending" /> Incluir fichas sem cifra colada</label>
+            <label class="toggle-label"><input type="checkbox" id="opt-two-col" checked /> 2 colunas quando linhas ≤ 42 caract.</label>
+            <label class="toggle-label"><input type="checkbox" id="opt-show-cover" checked /> Capa + Guia + Índice Duplo</label>
+            <label class="toggle-label"><input type="checkbox" id="opt-show-dups" checked /> Cards de referência das 5 duplicatas</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; color:var(--text-muted);">
+              Fonte base:
+              <select id="opt-font-size" style="padding:4px 7px; border-radius:6px; background:rgba(0,0,0,0.35); color:var(--text); border:1px solid var(--border-strong); font-size:12px;">
+                <option value="8.8">8.8 pt (Compacto)</option>
+                <option value="9.3" selected>9.3 pt (Padrão)</option>
+                <option value="10">10 pt (Grande)</option>
+              </select>
+            </label>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-sm" id="btn-refresh-book">Atualizar prévia</button>
+            <button class="btn btn-primary btn-sm" id="btn-print-book"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></svg>Imprimir / Salvar PDF A4</button>
+          </div>
+        </div>
+
+        <div class="paper-frame" id="book-container"></div>
+      </section>
+
+      <!-- TAB 3: AUDIT & BACKUP -->
+      <section id="tab-audit" class="hidden">
+        <div class="glass-card">
+          <div class="pane-head">
+            <h3>Auditoria Automática de Qualidade (10 Pontos)</h3>
+            <button class="btn btn-sm" id="btn-rerun-audit">Recalcular</button>
+          </div>
+          <div class="audit-grid" id="audit-grid"></div>
+        </div>
+
+        <div class="glass-card">
+          <div class="pane-head">
+            <h3>Backup & Gerenciamento Local</h3>
+          </div>
+          <p style="font-size:12.5px; color:var(--text-muted); margin-top:0; line-height:1.55;">
+            Cifras, setlists e guias ficam disponíveis offline neste aparelho. A sincronização Supabase é opcional e só ocorre após configuração e login.
+          </p>
+          <div style="display:flex; flex-wrap:wrap; gap:10px;">
+            <button class="btn btn-primary btn-sm" id="btn-export-json-2"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v4h16v-4"/></svg>Exportar Backup (.json)</button>
+            <button class="btn btn-sm" id="btn-import-json-2"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 17v4h16v-4"/></svg>Importar Backup (.json)</button>
+            <button class="btn btn-danger btn-sm" id="btn-reset-all"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>Limpar cifras salvas</button>
+          </div>
+        </div>
+
+        <div class="glass-card">
+          <div class="pane-head"><h3>Duplicatas Vinculadas (5 entradas espelhadas)</h3></div>
+          <div style="font-size:12.3px; color:var(--text-muted); line-height:1.65;">
+            <ul style="margin:4px 0 0 18px; padding:0;">
+              <li><strong>Faixa 23A</strong> (<em>Duas Vezes Você</em> — Panda/Ícaro & Gilmar/Humberto & Ronaldo) → espelha automaticamente <strong>[4A]</strong></li>
+              <li><strong>Faixa 12</strong> (<em>Lembranças de Amor</em> — Victor & Leo) → espelha automaticamente <strong>[5A]</strong></li>
+              <li><strong>Faixa 20</strong> (<em>Te Amar Foi Ilusão</em> — Bruno & Marrone) → espelha automaticamente <strong>[8A]</strong></li>
+              <li><strong>Faixa 21</strong> (<em>Bijuteria</em> — Bruno & Marrone) → espelha automaticamente <strong>[13B]</strong></li>
+              <li><strong>Faixa 15B</strong> (<em>Ela É Demais</em> — Borges & Dedeu/Ícaro & Gilmar) → espelha automaticamente <strong>[11A]</strong></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<main id="app-home-screen" class="manager-home">
+  <section id="manager-home-view" class="manager-view manager-home-view">
+    <form id="manager-home-search-form" class="home-search">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+      <input id="manager-home-search" type="search" placeholder="Buscar música, artista ou cifra..." autocomplete="off" aria-label="Buscar no repertório">
+      <button type="submit" aria-label="Buscar músicas"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+    </form>
+
+    <section class="home-hero">
+      <div class="home-hero-copy">
+        <p id="home-greeting" class="home-greeting">Boa noite, Pacheco</p>
+        <h1>É hora de tocar</h1>
+        <button type="button" class="home-weather" id="home-weather-refresh" aria-label="Atualizar local e clima">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.3 7-12a7 7 0 1 0-14 0c0 6.7 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></svg>
+          <span id="home-weather-label">Linhares - ES · clima local</span>
+        </button>
+        <button type="button" class="btn btn-primary home-hero-play" data-home-action="continue">Continuar tocando <span aria-hidden="true">→</span></button>
+      </div>
+      <svg class="home-hero-art" viewBox="0 0 220 190" aria-hidden="true">
+        <defs><linearGradient id="home-guitar-wood" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#b9d1f4"/><stop offset="1" stop-color="#6f96ca"/></linearGradient><linearGradient id="home-wave" x1="0" x2="1"><stop stop-color="#8fb4e8" stop-opacity=".04"/><stop offset="1" stop-color="#8fb4e8" stop-opacity=".44"/></linearGradient></defs>
+        <path d="M119 18c35 8 61 29 86 55M101 35c42 10 69 36 93 66M92 57c35 7 57 29 80 54" fill="none" stroke="url(#home-wave)" stroke-width="2"/>
+        <path d="M113 53c-13-15-36-14-46 1-7 11-2 23 5 33-9 13-9 31 2 41 13 14 33 8 43-3 15 8 33 4 41-9 8-14 1-31-12-38-1-18-15-28-33-25Z" fill="url(#home-guitar-wood)" opacity=".93"/>
+        <circle cx="111" cy="91" r="15" fill="#111f36" stroke="#d9e6fa" stroke-opacity=".72" stroke-width="2"/>
+        <path d="M103 89h51l14 7-14 7h-51M151 94v12m5-12v12m5-12v12" fill="none" stroke="#d9e6fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M75 62 31 33m43 50L23 68m53 28L19 99m53 32L31 151" fill="none" stroke="#d9e6fa" stroke-opacity=".52" stroke-width="1"/>
+      </svg>
+    </section>
+
+    <nav class="home-shortcuts" aria-label="Atalhos">
+      <button type="button" data-home-route="library"><span class="home-shortcut-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20"/></svg></span><small>Músicas</small></button>
+      <button type="button" data-home-route="playlists"><span class="home-shortcut-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h8"/><path d="m17 15 4 3-4 3z"/></svg></span><small>Playlists</small></button>
+      <button type="button" data-home-route="tuner"><span class="home-shortcut-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8l14 8M5 16l14-8"/><circle cx="12" cy="12" r="3"/></svg></span><small>Afinador</small></button>
+      <button type="button" data-home-action="favorites"><span class="home-shortcut-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z"/></svg></span><small>Favoritas</small></button>
+      <button type="button" data-manager-view="song-form"><span class="home-shortcut-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><small>Nova +</small></button>
+    </nav>
+
+    <div class="home-feature-grid">
+      <section class="home-card home-continue-card">
+        <div class="home-card-title"><div><p class="manager-eyebrow">CONTINUAR DE ONDE PAROU</p><h2 id="home-last-title">Seu repertório espera</h2></div>
+          <button type="button" class="home-play-round" data-home-action="continue" aria-label="Continuar tocando"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6z"/></svg></button>
+        </div>
+        <p id="home-last-meta" class="home-card-subtitle">Escolha uma música para começar.</p>
+        <div class="home-progress"><span id="home-progress-fill"></span></div>
+        <small id="home-progress-label">Repertório · 0/54</small>
+      </section>
+      <section class="home-card home-resenha-card">
+        <div class="home-card-title"><div><p class="manager-eyebrow">RESENHA DO DIA</p><h2 id="home-resenha-category">Piada</h2></div>
+          <button type="button" class="home-another" id="home-resenha-next">Outra <span aria-hidden="true">↻</span></button>
+        </div>
+        <p id="home-resenha-text"></p>
+      </section>
+    </div>
+
+    <section class="home-suggestions">
+      <div class="home-section-heading"><h2>Sugestões rápidas</h2><span>para hoje</span></div>
+      <div class="home-suggestion-row">
+        <button type="button" class="home-suggestion-card" data-home-action="favorites"><strong>Favoritas</strong><small>Suas escolhidas</small></button>
+        <button type="button" class="home-suggestion-card" data-home-action="random"><strong>Aleatória</strong><small>Surpreenda o repertório</small></button>
+        <button type="button" class="home-suggestion-card" id="home-daily-playlist" data-home-action="daily"><strong id="home-daily-title">Playlist do dia</strong><small id="home-daily-subtitle">Abra uma sequência</small></button>
+      </div>
+      <div class="home-rhythm-chips" aria-label="Filtrar por batida">
+        <button type="button" data-home-rhythm="B1">B1</button><button type="button" data-home-rhythm="B2">B2</button>
+        <button type="button" data-home-rhythm="B3">B3</button><button type="button" data-home-rhythm="B4">B4</button>
+      </div>
+    </section>
+  </section>
+
+  <section id="manager-library-view" class="manager-view hidden">
+    <div class="manager-library-tools">
+      <input id="manager-library-search" class="search-input" type="search" placeholder="Buscar música, artista..." autocomplete="off">
+    </div>
+    <label class="manager-tag-filter-row" aria-label="Filtrar por momento ou tag">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.5 7.5v5L10 19v-6.5L4 5Z"/></svg>
+      <select id="manager-tag-filter">
+        <option value="">Todas as tags</option>
+      </select>
+    </label>
+    <div class="manager-quick-filters" aria-label="Filtros rápidos">
+      <button type="button" class="quick-filter active" data-quick-filter="all">Todas</button>
+      <button type="button" class="quick-filter" data-quick-filter="favorites">Favoritas</button>
+      <button type="button" class="quick-filter" data-quick-filter="B1">B1</button>
+      <button type="button" class="quick-filter" data-quick-filter="B2">B2</button>
+      <button type="button" class="quick-filter" data-quick-filter="B3">B3</button>
+      <button type="button" class="quick-filter" data-quick-filter="B4">B4</button>
+    </div>
+    <div id="manager-song-list" class="manager-song-list" aria-live="polite"></div>
+  </section>
+
+  <section id="manager-playlists-view" class="manager-view hidden">
+    <form id="manager-playlist-form" class="manager-create-playlist">
+      <label for="manager-playlist-name">Nova playlist</label>
+      <div class="manager-inline-form">
+        <input id="manager-playlist-name" type="text" maxlength="60" placeholder="Nome da playlist" required>
+        <button class="btn btn-primary" type="submit">Criar</button>
+      </div>
+    </form>
+    <div id="manager-playlist-list" class="manager-playlist-list"></div>
+  </section>
+
+  <section id="manager-tuner-view" class="manager-view hidden">
+    <div class="tuner-screen">
+      <header class="tuner-header">
+        <button type="button" id="tuner-tuning-open" class="tuner-tuning-select" aria-haspopup="dialog" aria-controls="tuner-tuning-sheet">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17.5 15.5 6a3.5 3.5 0 0 1 5 5L9 22.5a3.5 3.5 0 0 1-5-5Z"/><path d="m13 8.5 2.5 2.5M9.5 12l2.5 2.5M6 15.5l2.5 2.5"/></svg>
+          <span id="tuner-tuning-label">Violão 6 cordas · Padrão</span>
+          <svg class="ui-icon tuner-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button type="button" id="tuner-auto-toggle" class="tuner-auto-toggle" role="switch" aria-checked="true" aria-label="Detecção automática">
+          <span>AUTO</span><i aria-hidden="true"></i>
+        </button>
+      </header>
+
+      <section class="tuner-meter-panel" aria-label="Leitura de afinação">
+        <div class="tuner-meter-topline">
+          <span id="tuner-signal-state">PRONTO PARA AFINAR</span>
+          <span class="tuner-meter-live-dot" aria-hidden="true"></span>
+        </div>
+        <div class="tuner-meter-scale" id="tuner-meter-scale">
+          <span class="tuner-pitch-mark tuner-flat-mark" aria-hidden="true">♭</span>
+          <div class="tuner-track-core" id="tuner-track-core">
+            <div class="tuner-ticks" id="tuner-ticks" aria-hidden="true"></div>
+            <span class="tuner-center-line" aria-hidden="true"></span>
+            <span class="tuner-needle" id="tuner-needle"><span id="tuner-cents">--</span><i aria-hidden="true"></i></span>
+          </div>
+          <span class="tuner-pitch-mark tuner-sharp-mark" aria-hidden="true">♯</span>
+        </div>
+        <div class="tuner-readout">
+          <div class="tuner-note-line"><strong id="tuner-note">--</strong><span id="tuner-readout-separator" hidden>·</span><small id="tuner-frequency"></small></div>
+          <div class="tuner-meter-guidance">
+            <strong id="tuner-instruction"></strong>
+            <span id="tuner-direction">Toque uma corda ou ative o microfone</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="tuner-instrument-area" aria-label="Cordas do violão">
+        <div class="tuner-string-list tuner-string-list-left">
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="2" aria-label="Selecionar corda D, quarta corda"><span>D</span><i aria-hidden="true">✓</i></button><small>4ª</small></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="1" aria-label="Selecionar corda A, quinta corda"><span>A</span><i aria-hidden="true">✓</i></button><small>5ª</small></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="0" aria-label="Selecionar corda E grave, sexta corda"><span>E</span><i aria-hidden="true">✓</i></button><small>6ª</small></div>
+        </div>
+        <div class="tuner-headstock-frame">
+          <svg id="tuner-headstock" class="tuner-headstock" viewBox="0 0 220 410" preserveAspectRatio="xMidYMin meet" role="img" aria-labelledby="tuner-headstock-title tuner-headstock-desc">
+            <title id="tuner-headstock-title">Headstock de violão com seis tarraxas</title>
+            <desc id="tuner-headstock-desc">Headstock folk de mogno com tarraxas cromadas 3+3, pestana marfim e escala até a base</desc>
+            <defs>
+              <linearGradient id="tuner-wood" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#2a1206"/><stop offset=".19" stop-color="#6b3514"/><stop offset=".5" stop-color="#a3501e"/><stop offset=".81" stop-color="#6b3514"/><stop offset="1" stop-color="#2a1206"/></linearGradient>
+              <linearGradient id="tuner-wood-edge" x1="0" x2="1"><stop stop-color="#e7dcc8"/><stop offset=".5" stop-color="#fff0d8"/><stop offset="1" stop-color="#e7dcc8"/></linearGradient>
+              <linearGradient id="tuner-metal" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff"/><stop offset=".22" stop-color="#82909b"/><stop offset=".46" stop-color="#f5f7f8"/><stop offset=".72" stop-color="#727e89"/><stop offset="1" stop-color="#f8fbff"/></linearGradient>
+              <linearGradient id="tuner-chrome" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff"/><stop offset=".45" stop-color="#a9b5c2"/><stop offset=".7" stop-color="#eef3f8"/><stop offset="1" stop-color="#657484"/></linearGradient>
+              <linearGradient id="tuner-ivory" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fffdf5"/><stop offset="1" stop-color="#cfc2a9"/></linearGradient>
+              <linearGradient id="tuner-fret" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff"/><stop offset=".45" stop-color="#b6c1cb"/><stop offset="1" stop-color="#5a6773"/></linearGradient>
+              <linearGradient id="tuner-neck" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#1b100d"/><stop offset=".52" stop-color="#302019"/><stop offset="1" stop-color="#1b100d"/></linearGradient>
+              <clipPath id="tuner-wood-clip"><path d="M 59 24 H 161 Q 169 24 169 32 L 161 164 Q 160 182 148 198 H 72 Q 60 182 59 164 L 51 32 Q 51 24 59 24 Z"/></clipPath>
+            </defs>
+            <path d="M 59 24 H 161 Q 169 24 169 32 L 161 164 Q 160 182 148 198 H 72 Q 60 182 59 164 L 51 32 Q 51 24 59 24 Z" fill="#100c0b" opacity=".42" transform="translate(0 2)"/>
+            <path d="M 59 24 H 161 Q 169 24 169 32 L 161 164 Q 160 182 148 198 H 72 Q 60 182 59 164 L 51 32 Q 51 24 59 24 Z" fill="url(#tuner-wood)" stroke="#e7dcc8" stroke-width="1.5"/>
+            <g clip-path="url(#tuner-wood-clip)" fill="none" stroke-linecap="round">
+              <path d="M64 28 C62 70 66 126 64 194 M72 26 C71 76 74 132 72 196 M88 25 C86 76 90 132 88 197 M101 24 C100 76 103 132 101 198 M119 24 C118 78 121 132 119 198 M137 25 C135 76 139 132 137 197 M153 26 C151 76 155 132 153 194 M164 28 C162 76 166 130 164 190" stroke="#e5a56a" stroke-opacity=".18" stroke-width="1.1"/>
+              <path d="M78 26 C77 80 80 134 78 196 M94 24 C93 76 96 132 94 198 M128 24 C127 76 130 132 128 198 M146 25 C144 78 148 132 146 196" stroke="#2a1206" stroke-opacity=".18" stroke-width="1.2"/>
+            </g>
+            <path d="M101 173 H119 V192 Q110 199 101 192 Z" fill="#17120f" stroke="#5b4534" stroke-width="1"/>
+            <path d="M72 206 H148 L158 410 H62 Z" fill="url(#tuner-neck)"/>
+            <path d="M72 207 62 410 M148 207 158 410" fill="none" stroke="#d6c8b0" stroke-opacity=".72" stroke-width="1"/>
+            <path d="M70.2 242 H149.8 M68.5 278 H151.5 M66.7 314 H153.3 M64.9 350 H155.1 M63.2 386 H156.8" fill="none" stroke="url(#tuner-fret)" stroke-width="1.5"/>
+            <circle cx="110" cy="296" r="3.2" fill="#d9d2c5" opacity=".8"/>
+            <circle cx="110" cy="368" r="3.2" fill="#d9d2c5" opacity=".8"/>
+            <g id="tuner-strings" fill="none" stroke-linecap="round">
+              <path class="tuner-string tuner-string-0" data-string-path="0" d="M76 148 L79 198 L79 206 L70 410" stroke="#e9dcc8" stroke-width="2.8"/>
+              <path class="tuner-string tuner-string-1" data-string-path="1" d="M76 102 L91.4 198 L91.4 206 L85 410" stroke="#e5e8ed" stroke-width="2.3"/>
+              <path class="tuner-string tuner-string-2" data-string-path="2" d="M76 56 L103.8 198 L103.8 206 L101 410" stroke="#e3e8ed" stroke-width="1.9"/>
+              <path class="tuner-string tuner-string-3" data-string-path="3" d="M144 56 L116.2 198 L116.2 206 L119 410" stroke="#e3e8ed" stroke-width="1.5"/>
+              <path class="tuner-string tuner-string-4" data-string-path="4" d="M144 102 L128.6 198 L128.6 206 L135 410" stroke="#e5e8ed" stroke-width="1.15"/>
+              <path class="tuner-string tuner-string-5" data-string-path="5" d="M144 148 L141 198 L141 206 L150 410" stroke="#eee5d8" stroke-width=".85"/>
+            </g>
+            <path d="M72 198 H148 V206 H72 Z" fill="url(#tuner-ivory)" stroke="#fff7e6" stroke-width=".8"/>
+            <g class="tuner-tuner" data-peg="2" transform="translate(34 56)"><path d="M5 0 H42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M7 -1 H42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="10" ry="6.5" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="1.5" fill="#68747d"/></g>
+            <g class="tuner-tuner" data-peg="1" transform="translate(34 102)"><path d="M5 0 H42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M7 -1 H42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="10" ry="6.5" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="1.5" fill="#68747d"/></g>
+            <g class="tuner-tuner" data-peg="0" transform="translate(34 148)"><path d="M5 0 H42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M7 -1 H42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="10" ry="6.5" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="1.5" fill="#68747d"/></g>
+            <g class="tuner-tuner" data-peg="3" transform="translate(186 56)"><path d="M-5 0 H-42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M-7 -1 H-42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="10" ry="6.5" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="-42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="1.5" fill="#68747d"/></g>
+            <g class="tuner-tuner" data-peg="4" transform="translate(186 102)"><path d="M-5 0 H-42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M-7 -1 H-42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="10" ry="6.5" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="-42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="1.5" fill="#68747d"/></g>
+            <g class="tuner-tuner" data-peg="5" transform="translate(186 148)"><path d="M-5 0 H-42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M-7 -1 H-42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="10" ry="6.5" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="-42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="1.5" fill="#68747d"/></g>
+            <g id="tuner-string-indicators" aria-hidden="true">
+              <circle class="tuner-string-indicator" data-string-indicator="0" cx="76" cy="148" r="5"/><circle class="tuner-string-indicator" data-string-indicator="1" cx="76" cy="102" r="5"/><circle class="tuner-string-indicator" data-string-indicator="2" cx="76" cy="56" r="5"/>
+              <circle class="tuner-string-indicator" data-string-indicator="3" cx="144" cy="56" r="5"/><circle class="tuner-string-indicator" data-string-indicator="4" cx="144" cy="102" r="5"/><circle class="tuner-string-indicator" data-string-indicator="5" cx="144" cy="148" r="5"/>
+            </g>
+          </svg>
+        </div>
+        <div class="tuner-string-list tuner-string-list-right">
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="3" aria-label="Selecionar corda G, terceira corda"><span>G</span><i aria-hidden="true">✓</i></button><small>3ª</small></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="4" aria-label="Selecionar corda B, segunda corda"><span>B</span><i aria-hidden="true">✓</i></button><small>2ª</small></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="5" aria-label="Selecionar corda E aguda, primeira corda"><span>E</span><i aria-hidden="true">✓</i></button><small>1ª</small></div>
+        </div>
+      </div>
+
+      <footer class="tuner-controls">
+        <button type="button" id="tuner-mic-toggle" class="tuner-mic-button">
+          <svg class="ui-icon tuner-mic-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4m-4 0h8"/></svg>
+          <span>Ativar microfone</span>
+          <i class="tuner-volume-meter" aria-hidden="true"><b></b><b></b><b></b><b></b></i>
+        </button>
+        <button type="button" id="tuner-reference-toggle" class="tuner-reference-button" hidden aria-label="Tocar tom de referência">♪</button>
+      </footer>
+      <p class="tuner-status visually-hidden" id="tuner-status" role="status" aria-live="polite">O áudio é analisado localmente e não sai deste aparelho.</p>
+    </div>
+  </section>
+
+  <section id="manager-song-form-view" class="manager-view hidden">
+    <form id="manager-song-form" class="manager-form">
+      <div class="manager-form-heading">
+        <div><p class="manager-eyebrow">FICHA DA MÚSICA</p><h2 id="manager-form-title">Nova música</h2></div>
+        <button type="button" class="btn" data-manager-view="library">Cancelar</button>
+      </div>
+      <button type="button" class="btn manager-form-import-toggle" id="manager-import-toggle" aria-expanded="false">Colar cifra bruta</button>
+      <section id="manager-import-panel" class="manager-import-panel hidden" aria-label="Importador de cifra bruta">
+        <div class="manager-import-head"><strong>Cifra Club → Zero Pestana</strong><small>Importação e limpeza locais</small></div>
+        <textarea id="manager-import-raw" rows="7" spellcheck="false" placeholder="Cole aqui o texto copiado do Cifra Club ou de outro site"></textarea>
+        <div class="manager-import-actions">
+          <button type="button" class="btn btn-primary" id="manager-import-parse">Limpar e preparar</button>
+        </div>
+        <label class="manager-import-suggestion">Batida sugerida
+          <select id="manager-import-rhythm">
+            <option value="B1">B1 · Balada</option><option value="B2">B2 · Vaneira</option><option value="B3">B3 · Guarânia</option><option value="B4">B4 · Xote</option>
+          </select>
+        </label>
+        <p id="manager-import-warning" class="manager-import-warning hidden" role="status"></p>
+        <div class="manager-import-results">
+          <article><h3>Original</h3><pre id="manager-import-original"></pre></article>
+          <article><h3>Zero Pestana + Capo sugerido</h3><pre id="manager-import-zero"></pre></article>
+        </div>
+        <p class="manager-import-suggestion">A prévia usa as playlists selecionadas abaixo. Confira a harmonia e o alinhamento antes de salvar.</p>
+      </section>
+      <input id="manager-editing-id" type="hidden">
+      <div class="manager-form-grid">
+        <label>Título<input id="manager-song-title" type="text" maxlength="160" required></label>
+        <label>Artista<input id="manager-song-artist" type="text" maxlength="160"></label>
+        <label>Tom original<input id="manager-song-key" type="text" maxlength="4" placeholder="Ex.: G, F#m, Bb"></label>
+        <label>Tag / momento
+          <input id="manager-song-tag" type="text" list="manager-tag-options" maxlength="60" placeholder="Entrada, Comunhão, Adoração…">
+          <datalist id="manager-tag-options"><option value="Entrada"><option value="Comunhão"><option value="Adoração"><option value="Louvor"><option value="Oferta"><option value="Final"></datalist>
+        </label>
+        <fieldset class="manager-field-wide manager-playlist-assignment">
+          <legend>Playlists</legend>
+          <div id="manager-song-playlists" class="manager-playlist-choices"></div>
+          <div class="manager-inline-form manager-playlist-create-inline">
+            <input id="manager-form-playlist-name" type="text" maxlength="60" placeholder="Criar playlist">
+            <button type="button" class="btn" id="manager-form-playlist-create">＋ Criar playlist</button>
+          </div>
+        </fieldset>
+        <label class="manager-field-wide">Link do Spotify (opcional)<input id="manager-song-spotify" type="url" placeholder="Vazio gera uma busca no Spotify"></label>
+        <label class="manager-field-wide">Cifra e letra<textarea id="manager-song-lyrics" rows="12" spellcheck="false" placeholder="Cole aqui a cifra com os acordes posicionados sobre a letra"></textarea></label>
+      </div>
+      <div class="manager-form-actions">
+        <button type="button" class="btn" id="manager-simplify">Simplificar Acordes</button>
+        <div class="manager-transpose">
+          <button type="button" class="btn" id="manager-transpose-down" aria-label="Transpor um semitom abaixo">−1</button>
+          <span id="manager-transpose-label">Tom original</span>
+          <button type="button" class="btn" id="manager-transpose-up" aria-label="Transpor um semitom acima">+1</button>
+        </div>
+        <button type="submit" class="btn btn-primary" id="manager-save-song">Salvar música</button>
+        <button type="button" class="btn btn-primary" id="manager-save-open">Salvar e abrir cifra</button>
+      </div>
+      <div id="manager-song-preview" class="manager-song-preview" aria-live="polite"></div>
+    </form>
+  </section>
+
+  <section id="manager-sync-view" class="manager-view hidden">
+    <div class="manager-sync-card">
+      <p class="manager-eyebrow">BACKUP OPCIONAL NA NUVEM</p>
+      <h2>Supabase</h2>
+      <p>Os dados ficam primeiro neste aparelho. Execute o schema, habilite uma conta no Supabase Auth e autentique-se para sincronizar setlists, cifras e guias de áudio. Use somente a publishable/anon key; nunca cole uma service-role key aqui.</p>
+      <form id="manager-sync-form" class="manager-form">
+        <label>Project URL<input id="manager-supabase-url" type="url" placeholder="https://seu-projeto.supabase.co" autocomplete="url"></label>
+        <label>Publishable / anon key<input id="manager-supabase-key" type="password" autocomplete="off"></label>
+        <label>E-mail da conta<input id="manager-supabase-email" type="email" autocomplete="username"></label>
+        <label>Senha<input id="manager-supabase-password" type="password" autocomplete="current-password"></label>
+        <div class="manager-form-actions">
+          <button type="submit" class="btn btn-primary">Conectar e sincronizar</button>
+          <button type="button" class="btn" id="manager-sync-now">Sincronizar agora</button>
+          <button type="button" class="btn" id="manager-sync-disconnect">Desconectar</button>
+        </div>
+      </form>
+      <p id="manager-sync-status" class="manager-status" role="status">Sincronização não configurada.</p>
+      <p class="manager-schema-note">Execute <code>extras/supabase-schema.sql</code> no SQL Editor do projeto antes de conectar. Em hospedagem PWA, publique também o manifest e o service worker.</p>
+    </div>
+  </section>
+
+  <section id="manager-tools-view" class="manager-view hidden">
+    <div class="manager-sync-card">
+      <p class="manager-eyebrow">FERRAMENTAS DO CADERNO</p>
+      <h2>PDF, edição e backup</h2>
+      <p>As ferramentas anteriores continuam disponíveis junto ao novo repertório.</p>
+      <div class="manager-tools-list">
+        <button type="button" class="btn" data-manager-view="sync">Configurar sincronização opcional</button>
+        <button type="button" class="btn btn-primary" data-legacy-tab="book">Abrir Caderno A4 / PDF</button>
+        <button type="button" class="btn" data-legacy-tab="audit">Auditoria e backup</button>
+        <button type="button" class="btn" data-legacy-tab="editor">Editor clássico de cifra</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<header id="global-header" class="global-header">
+  <a class="global-header-brand" href="#" data-global-route="home" aria-label="Cifracheck - Início">
+    <svg class="global-header-logo" viewBox="0 0 40 40" aria-hidden="true">
+      <rect x="1" y="1" width="38" height="38" rx="12" fill="#172947"/>
+      <path d="M20 6.5c-1.6 7.3-7.5 16.3-7.5 21.1a7.5 7.5 0 0 0 15 0C27.5 22.8 21.6 13.8 20 6.5Z" fill="#8fb4e8"/>
+      <path d="m16.2 27.1 2.5 2.5 5.3-5.6" fill="none" stroke="#0a1426" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>Cifracheck</span>
+  </a>
+  <div class="global-header-actions">
+    <button type="button" class="global-header-theme" data-global-action="theme" aria-label="Alternar tema" title="Alternar tema">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"/></svg>
+    </button>
+    <button type="button" class="btn manager-new-song global-header-new" data-manager-view="song-form">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nova</span>
+    </button>
+  </div>
+</header>
+
+<nav id="global-nav" class="global-nav" aria-label="Navegação principal">
+  <div class="global-nav-brand">
+    <button type="button" class="global-rail-toggle" aria-label="Expandir navegação" title="Expandir navegação">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
+  </div>
+  <div class="global-nav-items">
+    <button type="button" class="global-nav-item active" data-global-route="home" aria-label="Início">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Início</span>
+    </button>
+    <button type="button" class="global-nav-item" data-global-route="library" aria-label="Músicas">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20"/></svg><span>Músicas</span>
+    </button>
+    <button type="button" class="global-nav-item" data-global-route="playlists" aria-label="Playlists">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h8"/><path d="m17 15 4 3-4 3z"/></svg><span>Playlists</span>
+    </button>
+    <button type="button" class="global-nav-item" data-global-route="tuner" aria-label="Afinador">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8l14 8M5 16l14-8"/><circle cx="12" cy="12" r="3"/></svg><span>Afinador</span>
+    </button>
+  </div>
+  <div class="global-nav-footer">
+    <button type="button" class="global-nav-item" data-global-route="settings" aria-label="Ajustes">
+      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 0 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2A1.7 1.7 0 0 0 5.4 5.8l-.1-.1a1.7 1.7 0 0 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 0 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg><span>Ajustes</span>
+    </button>
+  </div>
+</nav>
+
+<div id="settings-sheet" class="settings-backdrop hidden" role="presentation">
+  <section class="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="settings-sheet-grab"></div>
+    <header><h2 id="settings-title">Ajustes</h2><button type="button" class="settings-close" data-settings-close aria-label="Fechar ajustes">×</button></header>
+    <button type="button" class="settings-action" data-settings-action="tools"><span><strong>PDF / Backup</strong><small>Exportar, importar ou imprimir</small></span><b>›</b></button>
+    <button type="button" class="settings-action" data-settings-action="sync"><span><strong>Sincronização</strong><small>Backup opcional na nuvem</small></span><b>›</b></button>
+    <button type="button" class="settings-action" data-global-action="theme"><span><strong>Tema</strong><small id="settings-theme-label">Meia-noite</small></span><b>◐</b></button>
+    <div class="settings-location">
+      <strong>Local e clima</strong>
+      <small>Escolha uma cidade ou atualize pelo GPS.</small>
+      <div class="settings-location-controls">
+        <input id="settings-weather-city" type="text" value="Linhares" aria-label="Cidade do clima" placeholder="Cidade">
+        <input id="settings-weather-region" type="text" value="ES" aria-label="Estado do clima" placeholder="UF" maxlength="2">
+        <button type="button" class="settings-location-save" id="settings-weather-save">Salvar</button>
+      </div>
+      <button type="button" class="settings-gps-button" id="settings-weather-gps">Usar minha localização</button>
+    </div>
+    <div class="settings-info"><strong>Sobre o Caderno</strong><span id="settings-song-count">54 músicas · funciona offline neste aparelho</span><small class="build-version">v8</small></div>
+  </section>
+</div>
+
+<div id="tuner-tuning-sheet" class="tuner-sheet-backdrop hidden" role="presentation">
+  <section class="tuner-tuning-sheet" role="dialog" aria-modal="true" aria-labelledby="tuner-sheet-title">
+    <div class="settings-sheet-grab"></div>
+    <header class="tuner-sheet-header">
+      <div><small>CONFIGURAÇÃO</small><h2 id="tuner-sheet-title">Afinação</h2></div>
+      <button type="button" class="settings-close" data-tuner-sheet-close aria-label="Fechar afinações">×</button>
+    </header>
+    <div class="tuner-preset-list" role="group" aria-label="Presets de afinação">
+      <button type="button" class="tuner-preset active" data-tuner-preset="standard" aria-pressed="true">
+        <span><strong>Padrão</strong><small>E2 · A2 · D3 · G3 · B3 · E4</small></span><i aria-hidden="true">✓</i>
+      </button>
+      <button type="button" class="tuner-preset" data-tuner-preset="eb" aria-pressed="false">
+        <span><strong>Meio tom abaixo</strong><small>Eb2 · Ab2 · Db3 · Gb3 · Bb3 · Eb4</small></span><i aria-hidden="true">✓</i>
+      </button>
+      <button type="button" class="tuner-preset" data-tuner-preset="dropd" aria-pressed="false">
+        <span><strong>Drop D</strong><small>D2 · A2 · D3 · G3 · B3 · E4</small></span><i aria-hidden="true">✓</i>
+      </button>
+      <button type="button" class="tuner-preset" data-tuner-preset="chromatic" aria-pressed="false">
+        <span><strong>Cromático</strong><small>Detecta qualquer nota</small></span><i aria-hidden="true">✓</i>
+      </button>
+    </div>
+    <label class="tuner-a4-setting" for="tuner-a4-range">
+      <span><strong>Referência A4</strong><output id="tuner-a4-output">440 Hz</output></span>
+      <input id="tuner-a4-range" type="range" min="430" max="450" step="0.1" value="440">
+    </label>
+    <label class="tuner-signal-setting" for="tuner-signal-toggle">
+      <span><strong>Sinal ao afinar</strong><small>Som sutil após meio segundo afinado</small></span>
+      <input id="tuner-signal-toggle" type="checkbox">
+    </label>
+  </section>
+</div>
+
+<div id="stage-tone-sheet" class="stage-tone-sheet-backdrop hidden" role="presentation">
+  <section class="stage-tone-sheet" role="dialog" aria-modal="true" aria-labelledby="stage-tone-title">
+    <header class="stage-sheet-header">
+      <div><small>AJUSTE TEMPORÁRIO</small><h2 id="stage-tone-title">Tom e Capo</h2></div>
+      <button type="button" class="stage-sheet-close" data-stage-sheet-close aria-label="Fechar ajuste">×</button>
+    </header>
+    <div class="stage-sheet-key-control">
+      <button type="button" data-stage-transpose="-1" aria-label="Baixar um semitom">−</button>
+      <div class="stage-sheet-key-value"><strong id="stage-sheet-real-key">Tom —</strong><small id="stage-sheet-shape-key">Forma —</small></div>
+      <button type="button" data-stage-transpose="1" aria-label="Subir um semitom">+</button>
+    </div>
+    <div class="stage-capo-title"><strong>Capo</strong><small id="stage-capo-summary"></small></div>
+    <div class="stage-capo-grid" id="stage-capo-options"></div>
+    <div class="stage-sheet-actions">
+      <button type="button" class="btn" id="stage-tone-restore">Restaurar original</button>
+      <button type="button" class="btn btn-primary" id="stage-tone-save">Salvar na música</button>
+    </div>
+  </section>
+</div>
+
+<div id="stage-chord-sheet" class="stage-chord-backdrop hidden" role="presentation">
+  <section class="stage-chord-sheet" role="dialog" aria-modal="true" aria-labelledby="stage-chord-title">
+    <header class="stage-sheet-header">
+      <div><small>ACORDE DA CIFRA</small><h2 id="stage-chord-title">Acorde</h2></div>
+      <button type="button" class="stage-sheet-close" data-chord-sheet-close aria-label="Fechar acorde">×</button>
+    </header>
+    <p id="stage-chord-alternative" class="stage-chord-alternative"></p>
+    <div id="stage-chord-diagram" class="stage-chord-diagram"></div>
+    <button type="button" class="btn btn-primary stage-chord-hear" id="stage-chord-hear">♫ Ouvir acorde</button>
+    <p id="stage-chord-note" class="stage-chord-note"></p>
+  </section>
+</div>
+
+<nav class="bottom-tabs" aria-label="Navegação principal">
+  <button data-mobile-tab="library"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20"/></svg>Músicas</button>
+  <button data-mobile-tab="playlists"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h8"/><path d="m17 15 4 3-4 3z"/></svg>Playlists</button>
+</nav>
+<div id="manager-playlist-playback" class="manager-playlist-playback hidden" aria-label="Navegação da playlist"></div>
+<div class="thumb-bar" aria-label="Controles do palco">
+  <button id="stage-prev" aria-label="Faixa anterior"><svg class="ui-icon stage-control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18 9 12l6-6"/></svg>Ant</button>
+  <button id="stage-scroll" aria-label="Iniciar rolagem automática"><svg class="ui-icon stage-control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6z"/></svg>Scroll</button>
+  <button id="stage-font" aria-label="Ajustar tamanho do texto"><svg class="ui-icon stage-control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19 9 5l5 14M6 14h6M16 9h5M18.5 6v12"/></svg></button>
+  <button id="stage-next" class="play-next" aria-label="Próxima faixa">Próx<svg class="ui-icon stage-control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+</div>
+<div class="toast" id="toast"></div>
+
+<div class="modal-backdrop hidden" id="confirm-modal">
+  <div class="modal-box">
+    <h3>Limpar todas as cifras salvas?</h3>
+    <p>As 54 entradas da playlist serão mantidas com seus links verificados e batidas padrão, mas todos os textos colados e ajustes manuais serão apagados do navegador. Faça um backup JSON antes se quiser preservar.</p>
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button class="btn btn-sm" id="modal-cancel">Cancelar</button>
+      <button class="btn btn-danger btn-sm" id="modal-confirm">Sim, limpar tudo</button>
+    </div>
+  </div>
+</div>
+
+
+
+
+
+
+
+
+</body>
+</html>

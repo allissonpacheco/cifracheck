@@ -1,0 +1,5 @@
+const MODULE_URLS = ["./js/data.js"];
+const CLASSIC_SCRIPTS = ["./js/chords.js", "./js/legacy-core.js", "./js/audio.js", "./js/legacy-manager.js", "./js/legacy-navigation.js", "./js/legacy-weather.js", "./js/tuner.js"];
+function loadClassicScript(src) { return new Promise((resolve, reject) => { const script = document.createElement("script"); script.src = src; script.onload = resolve; script.onerror = () => reject(new Error("Falha carregando " + src)); document.head.append(script); }); }
+async function start() { for (const src of MODULE_URLS) await import(src); await window.CifraData.loadProjectData(); for (const src of CLASSIC_SCRIPTS) await loadClassicScript(src); window.CifraData.migrateLegacyDatabaseV2().catch(error => console.warn("Migra??o IndexedDB v2 ser? repetida pelo gerenciador:", error)); }
+start().catch(error => { console.error("Falha iniciando Cifracheck:", error); const alert = document.createElement("p"); alert.setAttribute("role", "alert"); alert.textContent = "N?o foi poss?vel carregar o Cifracheck. Conecte-se uma vez ? internet ou recarregue para usar os dados offline j? guardados. " + error.message; document.body.replaceChildren(alert); });
