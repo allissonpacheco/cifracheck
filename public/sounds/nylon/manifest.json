@@ -1,0 +1,299 @@
+{
+  "span": 3,
+  "notes": [
+    {
+      "i": 0,
+      "fret": 0,
+      "midi": 40,
+      "file": "INSGuitarNylon_StringLowE_Vel01Finger_E2_01.ogg",
+      "frequency": 82.1402
+    },
+    {
+      "i": 0,
+      "fret": 2,
+      "midi": 42,
+      "file": "INSGuitarNylon_StringLowE_Vel01Finger_Fs2_01.ogg",
+      "frequency": 91.7421
+    },
+    {
+      "i": 0,
+      "fret": 4,
+      "midi": 44,
+      "file": "INSGuitarNylon_StringLowE_Vel01Finger_Gs2_01.ogg",
+      "frequency": 103.9585
+    },
+    {
+      "i": 0,
+      "fret": 6,
+      "midi": 46,
+      "file": "INSGuitarNylon_StringLowE_Vel01Finger_As2_01.ogg",
+      "frequency": 116.1693
+    },
+    {
+      "i": 0,
+      "fret": 8,
+      "midi": 48,
+      "file": "INSGuitarNylon_StringLowE_Vel01Finger_C3_01.ogg",
+      "frequency": 130.0964
+    },
+    {
+      "i": 0,
+      "fret": 10,
+      "midi": 50,
+      "file": "INSGuitarNylon_StringLowE_Vel01Finger_D3_01.ogg",
+      "frequency": 146.0757
+    },
+    {
+      "i": 0,
+      "fret": 12,
+      "midi": 52,
+      "file": "INSGuitarNylon_StringLowE_Vel01Finger_E3_01.ogg",
+      "frequency": 163.3323
+    },
+    {
+      "i": 1,
+      "fret": 0,
+      "midi": 45,
+      "file": "INSGuitarNylon_StringA_Vel01Finger_A2_01.ogg",
+      "frequency": 110.1274
+    },
+    {
+      "i": 1,
+      "fret": 2,
+      "midi": 47,
+      "file": "INSGuitarNylon_StringA_Vel01Finger_B2_01.ogg",
+      "frequency": 123.2274
+    },
+    {
+      "i": 1,
+      "fret": 4,
+      "midi": 49,
+      "file": "INSGuitarNylon_StringA_Vel01Finger_Cs3_01.ogg",
+      "frequency": 138.2929
+    },
+    {
+      "i": 1,
+      "fret": 6,
+      "midi": 51,
+      "file": "INSGuitarNylon_StringA_Vel01Finger_Ds3_01.ogg",
+      "frequency": 155.0372
+    },
+    {
+      "i": 1,
+      "fret": 8,
+      "midi": 53,
+      "file": "INSGuitarNylon_StringA_Vel01Finger_F3_01.ogg",
+      "frequency": 173.3233
+    },
+    {
+      "i": 1,
+      "fret": 10,
+      "midi": 55,
+      "file": "INSGuitarNylon_StringA_Vel01Finger_G3_01.ogg",
+      "frequency": 196.9433
+    },
+    {
+      "i": 1,
+      "fret": 12,
+      "midi": 57,
+      "file": "INSGuitarNylon_StringA_Vel01Finger_A3_01.ogg",
+      "frequency": 220.2772
+    },
+    {
+      "i": 2,
+      "fret": 0,
+      "midi": 50,
+      "file": "INSGuitarNylon_StringD_Vel01Finger_D3_01.ogg",
+      "frequency": 146.7627
+    },
+    {
+      "i": 2,
+      "fret": 2,
+      "midi": 52,
+      "file": "INSGuitarNylon_StringD_Vel01Finger_E3_01.ogg",
+      "frequency": 164.3813
+    },
+    {
+      "i": 2,
+      "fret": 4,
+      "midi": 54,
+      "file": "INSGuitarNylon_StringD_Vel01Finger_Fs3_01.ogg",
+      "frequency": 185.2476
+    },
+    {
+      "i": 2,
+      "fret": 6,
+      "midi": 56,
+      "file": "INSGuitarNylon_StringD_Vel01Finger_Gs3_01.ogg",
+      "frequency": 208.083
+    },
+    {
+      "i": 2,
+      "fret": 8,
+      "midi": 58,
+      "file": "INSGuitarNylon_StringD_Vel01Finger_As3_01.ogg",
+      "frequency": 232.6581
+    },
+    {
+      "i": 2,
+      "fret": 10,
+      "midi": 60,
+      "file": "INSGuitarNylon_StringD_Vel01Finger_C4_01.ogg",
+      "frequency": 261.6437
+    },
+    {
+      "i": 2,
+      "fret": 12,
+      "midi": 62,
+      "file": "INSGuitarNylon_StringD_Vel01Finger_D4_01.ogg",
+      "frequency": 293.8533
+    },
+    {
+      "i": 3,
+      "fret": 0,
+      "midi": 55,
+      "file": "INSGuitarNylon_StringG_Vel01Finger_G3_01.ogg",
+      "frequency": 196.1228
+    },
+    {
+      "i": 3,
+      "fret": 2,
+      "midi": 57,
+      "file": "INSGuitarNylon_StringG_Vel01Finger_A3_01.ogg",
+      "frequency": 220.4806
+    },
+    {
+      "i": 3,
+      "fret": 4,
+      "midi": 59,
+      "file": "INSGuitarNylon_StringG_Vel01Finger_B3_01.ogg",
+      "frequency": 246.2047
+    },
+    {
+      "i": 3,
+      "fret": 6,
+      "midi": 61,
+      "file": "INSGuitarNylon_StringG_Vel01Finger_Cs4_01.ogg",
+      "frequency": 277.055
+    },
+    {
+      "i": 3,
+      "fret": 8,
+      "midi": 63,
+      "file": "INSGuitarNylon_StringG_Vel01Finger_Ds4_01.ogg",
+      "frequency": 311.4969
+    },
+    {
+      "i": 3,
+      "fret": 10,
+      "midi": 65,
+      "file": "INSGuitarNylon_StringG_Vel01Finger_F4_01.ogg",
+      "frequency": 349.5173
+    },
+    {
+      "i": 3,
+      "fret": 12,
+      "midi": 67,
+      "file": "INSGuitarNylon_StringG_Vel01Finger_G4_01.ogg",
+      "frequency": 392.144
+    },
+    {
+      "i": 4,
+      "fret": 0,
+      "midi": 59,
+      "file": "INSGuitarNylon_StringB_Vel01Finger_B3_01.ogg",
+      "frequency": 246.0421
+    },
+    {
+      "i": 4,
+      "fret": 2,
+      "midi": 61,
+      "file": "INSGuitarNylon_StringB_Vel01Finger_Cs4_01.ogg",
+      "frequency": 275.7439
+    },
+    {
+      "i": 4,
+      "fret": 4,
+      "midi": 63,
+      "file": "INSGuitarNylon_StringB_Vel01Finger_Ds4_01.ogg",
+      "frequency": 308.9069
+    },
+    {
+      "i": 4,
+      "fret": 6,
+      "midi": 65,
+      "file": "INSGuitarNylon_StringB_Vel01Finger_F4_01.ogg",
+      "frequency": 345.4242
+    },
+    {
+      "i": 4,
+      "fret": 8,
+      "midi": 67,
+      "file": "INSGuitarNylon_StringB_Vel01Finger_G4_01.ogg",
+      "frequency": 386.6624
+    },
+    {
+      "i": 4,
+      "fret": 10,
+      "midi": 69,
+      "file": "INSGuitarNylon_StringB_Vel01Finger_A4_01.ogg",
+      "frequency": 432.3544
+    },
+    {
+      "i": 4,
+      "fret": 12,
+      "midi": 71,
+      "file": "INSGuitarNylon_StringB_Vel01Finger_B4_01.ogg",
+      "frequency": 490.0863
+    },
+    {
+      "i": 5,
+      "fret": 0,
+      "midi": 64,
+      "file": "INSGuitarNylon_StringHighE_Vel01Finger_E4_01.ogg",
+      "frequency": 327.9173
+    },
+    {
+      "i": 5,
+      "fret": 2,
+      "midi": 66,
+      "file": "INSGuitarNylon_StringHighE_Vel01Finger_Fs4_01.ogg",
+      "frequency": 368.2081
+    },
+    {
+      "i": 5,
+      "fret": 4,
+      "midi": 68,
+      "file": "INSGuitarNylon_StringHighE_Vel01Finger_Gs4_01.ogg",
+      "frequency": 411.9532
+    },
+    {
+      "i": 5,
+      "fret": 6,
+      "midi": 70,
+      "file": "INSGuitarNylon_StringHighE_Vel01Finger_As4_01.ogg",
+      "frequency": 460.4071
+    },
+    {
+      "i": 5,
+      "fret": 8,
+      "midi": 72,
+      "file": "INSGuitarNylon_StringHighE_Vel01Finger_C5_01.ogg",
+      "frequency": 518.7053
+    },
+    {
+      "i": 5,
+      "fret": 10,
+      "midi": 74,
+      "file": "INSGuitarNylon_StringHighE_Vel01Finger_D5_01.ogg",
+      "frequency": 578.0034
+    },
+    {
+      "i": 5,
+      "fret": 12,
+      "midi": 76,
+      "file": "INSGuitarNylon_StringHighE_Vel01Finger_E5_01.ogg",
+      "frequency": 654.0902
+    }
+  ]
+}

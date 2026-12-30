@@ -1,10 +1,11 @@
 "use strict";
-const CACHE_NAME = "cifracheck-shell-v15";
+const CACHE_NAME = "cifracheck-shell-v16";
 const APP_SHELL = [
  "./", "./index.html", "./app-icon.svg", "./apple-touch-icon.png", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
- "./data/resenha.json", "./data/songs.json", "./js/app.js", "./js/audio.js", "./js/chords.js",
+ "./data/resenha.json", "./data/songs.json", "./js/app.js", "./js/audio.js", "./js/nylon.js", "./js/chords.js",
  "./js/data.js", "./js/legacy-core.js", "./js/legacy-manager.js", "./js/legacy-navigation.js",
  "./js/legacy-weather.js", "./js/tuner.js", "./js/tuner-worklet.js", "./js/v5-tools.js",
+ "./sounds/nylon/manifest.json", "./sounds/nylon/string-0.mp3", "./sounds/nylon/string-1.mp3", "./sounds/nylon/string-2.mp3", "./sounds/nylon/string-3.mp3", "./sounds/nylon/string-4.mp3", "./sounds/nylon/string-5.mp3",
  "./styles/theme.css", "./styles/tuner.css", "./styles/views.css", "./styles/v5.css"
 ];
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL))));

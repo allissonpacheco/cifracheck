@@ -25,11 +25,23 @@ const out=path.resolve(process.env.CIFRA_SCREENSHOTS||"test-artifacts");fs.mkdir
 async function main(){
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
  const url="http://127.0.0.1:"+server.address().port+"/";
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox"]}:{})});
  const errors=[];
  async function newPage(viewport,offlineTest=false){
    const context=await browser.newContext({viewport,deviceScaleFactor:1,serviceWorkers:offlineTest?"allow":"block",reducedMotion:"reduce"});
    await context.route("**/*",route=>route.request().url().startsWith(url)?route.continue():route.abort());
+   await context.addInitScript(()=>{
+    window.__cifraAudioMeters=[];
+    const connect=AudioNode.prototype.connect;
+    AudioNode.prototype.connect=function(to,...args){
+      const result=connect.call(this,to,...args);
+      if(to===this.context.destination && this.context.state!=="closed"){
+        const analyser=this.context.createAnalyser();analyser.fftSize=1024;
+        connect.call(this,analyser);window.__cifraAudioMeters.push(analyser);
+      }return result;
+    };
+    window.__readAudioPeak=()=>Math.max(0,...window.__cifraAudioMeters.filter(a=>a.context.state==="running").map(a=>{const data=new Float32Array(a.fftSize);a.getFloatTimeDomainData(data);return Math.max(...data.map(Math.abs))}));
+   });
    const page=await context.newPage();page.on("pageerror",e=>errors.push(e.message));
    await page.goto(url);await page.waitForFunction(()=>!!window.CifraV5Tools&&!!window.RepertoireManager);
    await page.locator("#manager-home-view").waitFor({state:"visible"});
@@ -43,14 +55,21 @@ async function main(){
  assert.notEqual(await loc(p,'#global-nav [data-global-route="tools"]').evaluate(e=>getComputedStyle(e).backgroundColor),"rgba(0, 0, 0, 0)");
  const open=async id=>{await loc(p,'#v5-tool-grid [data-v5-open="'+id+'"]').click();await loc(p,"#v5-tool-panel").waitFor({state:"visible"})};
  const close=async()=>{await loc(p,"[data-v5-close]").click();await loc(p,"#v5-tool-grid").waitFor({state:"visible"})};
- await open("metronome");await loc(p,'[data-v5-tempo="1"]').click();assert.equal(await loc(p,"#v5-tempo").textContent(),"91");await loc(p,"#v5-meter").selectOption("3");assert.equal(await loc(p,".v5-beat").count(),3);await snap(p,"mobile-metronomo");await loc(p,'[data-v5-play="metronome"]').click();await loc(p,'[data-v5-play="metronome"][aria-pressed="true"]').waitFor();await loc(p,'[data-v5-play="metronome"]').click();await close();
+ await open("metronome");await loc(p,'[data-v5-tempo="1"]').click();assert.equal(await loc(p,"#v5-tempo").textContent(),"91");await loc(p,"#v5-meter").selectOption("3");assert.equal(await loc(p,".v5-beat").count(),3);await snap(p,"mobile-metronomo");await loc(p,'[data-v5-play="metronome"]').click();await loc(p,'[data-v5-play="metronome"][aria-pressed="true"]').waitFor();await p.waitForFunction(()=>window.__readAudioPeak()>.03,{},{timeout:5000});await loc(p,'[data-v5-play="metronome"]').click();await close();
  await open("rhythm");const steps=await loc(p,".v5-step").count();await loc(p,"#v5-add-step").click();assert.equal(await loc(p,".v5-step").count(),steps+1);const before=await loc(p,".v5-step").first().textContent();await loc(p,".v5-step").first().click();assert.notEqual(await loc(p,".v5-step").first().textContent(),before);await close();
- await open("chords");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await loc(p,"#v5-quality").selectOption("m7");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await snap(p,"mobile-acordes");await close();
+ await open("chords");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await loc(p,"#v5-quality").selectOption("m7");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await snap(p,"mobile-acordes");await loc(p,"#v5-root").selectOption("4");await loc(p,"#v5-quality").selectOption("m");
+ await loc(p,"#v5-hear").click();await p.waitForFunction(()=>window.__readAudioPeak()>.03,{},{timeout:15000});
+ assert.equal(await p.evaluate(async()=>{const ctx=new AudioContext();await window.CifraNylon.prepare(ctx);const s=window.CifraNylon.render(ctx,329.6276,5);const result=s.duration>2&&s.getChannelData(0).some(x=>Math.abs(x)>.05);await ctx.close();return result}),true);await close();
  await open("capo");assert.equal(await loc(p,"#v5-capo-results .v5-minicard").count(),8);await close();
  await open("harmony");assert.equal(await loc(p,"#v5-field .v5-minicard").count(),7);assert.equal(await loc(p,"#v5-fretboard .v5-fret").count(),78);await close();
  await open("practice");await loc(p,"#v5-practice-state").selectOption("learning");await loc(p,"#v5-practice-goal").fill("110");await loc(p,"#v5-save-practice").click();assert.equal(await loc(p,"#v5-practice-goal").inputValue(),"110");await close();
  await loc(p,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(p,"#manager-tuner-view").waitFor({state:"visible"});await loc(p,"#tuner-tuning-open").click();await loc(p,"#v5-tuning-input").fill("D2 A2 D3 G3 B3 E4");await loc(p,"#v5-tuning-save").click();assert.match(await loc(p,"#v5-tuning-status").textContent(),/salva/);await loc(p,"[data-tuner-sheet-close]").first().click();await snap(p,"mobile-afinador");
- await loc(p,'#global-nav [data-global-route="library"]').click();await loc(p,"#manager-library-view").waitFor({state:"visible"});await loc(p,"#manager-library-search").fill("exercicio");assert.equal(await loc(p,".manager-song-row").count(),1);await loc(p,'[data-open-song="1A"]').click();await loc(p,"body.manager-stage-active").waitFor();await snap(p,"mobile-palco");
+ await loc(p,'#global-nav [data-global-route="library"]').click();await loc(p,"#manager-library-view").waitFor({state:"visible"});await loc(p,"#manager-library-search").fill("exercicio");assert.equal(await loc(p,".manager-song-row").count(),1);await loc(p,'[data-library-preview="1A"]').click();await loc(p,".v51-preview-dialog").waitFor({state:"visible"});
+ // Import a generated single-note exercise, not music.
+ const wav=Buffer.alloc(44+24000*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(24000,24);wav.writeUInt32LE(48000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);for(let i=0;i<24000;i++)wav.writeInt16LE(Math.round(3000*Math.sin(2*Math.PI*220*i/24000)),44+i*2);
+ await loc(p,'.v51-preview-dialog input[type="file"]').setInputFiles({name:"exercicio.wav",mimeType:"audio/wav",buffer:wav});await loc(p,".v51-preview-dialog").waitFor({state:"detached"});assert.equal(await p.evaluate(async()=>!!(await RepertoireManager.getAudio("1A"))),true);
+ await loc(p,'[data-library-preview="1A"]').click();await loc(p,'[data-library-preview="1A"][aria-pressed="true"]').waitFor();
+ await loc(p,'[data-open-song="1A"]').click();await loc(p,"body.manager-stage-active").waitFor();await snap(p,"mobile-palco");
  const bar=await loc(p,".thumb-bar").boundingBox(),nav=await loc(p,"#global-nav").boundingBox();assert(bar&&nav&&bar.y+bar.height<=nav.y,"Touch controls must not overlap floating navigation");
  await loc(p,".stage-more-menu summary").first().click();await loc(p,'[data-stage-action="v5-tuner"]').click();await loc(p,".v5-stage-return").click();await loc(p,"body.manager-stage-active").waitFor();
  await loc(p,'#global-nav [data-global-route="playlists"]').click();await loc(p,"#manager-playlists-view").waitFor({state:"visible"});const playlist=loc(p,"[data-playlist-play]").first();await playlist.click();await loc(p,"body.manager-stage-active").waitFor();await loc(p,".thumb-bar").waitFor({state:"visible"});

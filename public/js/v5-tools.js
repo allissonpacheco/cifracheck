@@ -77,17 +77,22 @@
     scheduledNodes.forEach(n=>{try{n.stop()}catch{}});scheduledNodes.clear();
     if(ctx){const old=ctx;ctx=null;old.close().catch(()=>{})}
     if(practiceClock)clearInterval(practiceClock);practiceClock=0;practiceStart=0;
+    const status=$("#v5-status");if(status)status.textContent="";const hear=$("#v5-hear");if(hear)hear.textContent="Ouvir forma";
     panel.querySelectorAll(".is-playing").forEach(x=>x.classList.remove("is-playing"));
     panel.querySelectorAll("[data-v5-play]").forEach(x=>{x.textContent=x.dataset.v5Play==="practice"?"Iniciar ensaio":"Iniciar";x.setAttribute("aria-pressed","false")});
   }
   function pulse(time,accent=false,kind="click",volume=.5){
     if(!ctx||kind==="·"||volume===0)return;
+    if(kind==="↓"||kind==="↑"){
+      const frets=[0,2,2,0,0,0],order=kind==="↑"?[5,4,3,2,1,0]:[0,1,2,3,4,5];
+      order.forEach((i,j)=>{const t=time+j*.012,source=ctx.createBufferSource(),env=ctx.createGain();source.buffer=window.CifraNylon.render(ctx,440*2**((tuning[i]+frets[i]-69)/12),i);env.gain.setValueAtTime(volume*.24,t);env.gain.exponentialRampToValueAtTime(.0001,t+.32);source.connect(env).connect(ctx.destination);scheduledNodes.add(source);source.start(t);source.stop(t+.34);source.onended=()=>{scheduledNodes.delete(source);source.disconnect();env.disconnect()};});return;
+    }
     const osc=ctx.createOscillator(), env=ctx.createGain();
     // Short percussive practice click, no repertoire reconstruction.
     osc.type=kind==="×"?"triangle":"sine";
     osc.frequency.setValueAtTime(kind==="↓"?390:kind==="↑"?740:accent?1250:790,time);
     osc.frequency.exponentialRampToValueAtTime(kind==="×"?85:kind==="click"?540:140,time+.04);
-    env.gain.setValueAtTime(.0001,time);env.gain.exponentialRampToValueAtTime((accent?.20:.11)*volume+.0001,time+.005);env.gain.exponentialRampToValueAtTime(.0001,time+.065);
+    env.gain.setValueAtTime(.0001,time);env.gain.exponentialRampToValueAtTime((accent?.72:.51)*volume+.0001,time+.005);env.gain.exponentialRampToValueAtTime(.0001,time+.065);
     osc.connect(env).connect(ctx.destination);scheduledNodes.add(osc);
     osc.onended=()=>{scheduledNodes.delete(osc);osc.disconnect();env.disconnect()};
     osc.start(time);osc.stop(time+.075);
@@ -99,11 +104,16 @@
     stop();const tag=++generation;
     try{
       const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error("Áudio não disponível neste navegador.");
-      ctx=new Audio();await ctx.resume();
+      window.CifraAudio?.setSessionType("playback");
+      ctx=new Audio();const current=ctx;await current.resume();
       if(tag!==generation)return;
-      active=true;button.textContent="Pausar";button.setAttribute("aria-pressed","true");step=0;nextTime=ctx.currentTime+.06;
+      if(current.state!=="running")throw Error("Áudio bloqueado. Toque em Iniciar novamente.");
+      if(getSettings().pattern)await window.CifraNylon.prepare(current);
+      if(tag!==generation)return;
+      active=true;const status=$("#v5-status");if(status)status.textContent="Áudio ativo • ajuste o volume do aparelho";button.textContent="Pausar";button.setAttribute("aria-pressed","true");step=0;nextTime=ctx.currentTime+.06;
       const schedule=()=>{
         if(!active||!ctx||tag!==generation)return;
+        if(ctx.state!=="running"){stop();const status=$("#v5-status");if(status)status.textContent="Áudio interrompido. Toque em Iniciar novamente.";return;}
         const settings=getSettings();
         const duration=60/clamp(settings.bpm,30,300,90)/settings.sub;
         // When a browser throttles timers, resume at the current time, never emit a burst.
@@ -159,7 +169,7 @@
     const refresh=()=>{stop();const root=Number($("#v5-root").value),q=$("#v5-quality").value;name=notes[root]+q;shapes=findVoicings(root,q,$("#v5-nobarre").checked);index=0;show()};
     ["v5-root","v5-quality","v5-nobarre"].forEach(id=>$("#"+id).onchange=refresh);
     $("#v5-prev-voicing").onclick=()=>{stop();index=Math.max(0,index-1);show()};$("#v5-next-voicing").onclick=()=>{stop();index=Math.min(shapes.length-1,index+1);show()};
-    $("#v5-hear").onclick=async()=>{stop();const sh=shapes[index];if(!sh)return;const tag=++generation;try{const Audio=window.AudioContext||window.webkitAudioContext;ctx=new Audio();await ctx.resume();if(tag!==generation)return;sh.frets.forEach((f,i)=>{if(f<0)return;const t=ctx.currentTime+.02+i*.028,osc=ctx.createOscillator(),g=ctx.createGain();osc.type="triangle";osc.frequency.value=440*2**((tuning[i]+f-69)/12);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.08,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+.85);osc.connect(g).connect(ctx.destination);scheduledNodes.add(osc);osc.start(t);osc.stop(t+.9);osc.onended=()=>{scheduledNodes.delete(osc);osc.disconnect();g.disconnect()}});}catch(e){stop();$("#v5-chord-info").textContent="Áudio indisponível."}};refresh();
+    $("#v5-hear").onclick=async()=>{stop();const sh=shapes[index];if(!sh)return;const tag=++generation;const button=$("#v5-hear");try{window.CifraAudio?.setSessionType("playback");const Audio=window.AudioContext||window.webkitAudioContext;ctx=new Audio();const current=ctx;await current.resume();button.textContent="Carregando violão…";await window.CifraNylon.prepare(current);if(tag!==generation)return;button.textContent="Ouvir forma";const master=current.createGain();master.gain.value=.5;master.connect(current.destination);sh.frets.forEach((f,i)=>{if(f<0)return;const t=current.currentTime+.035+i*.023,source=current.createBufferSource(),g=current.createGain();source.buffer=window.CifraNylon.render(current,440*2**((tuning[i]+f-69)/12),i);g.gain.value=.70-(i*.035);source.connect(g).connect(master);scheduledNodes.add(source);source.start(t);source.onended=()=>{scheduledNodes.delete(source);source.disconnect();g.disconnect()}});}catch(e){if(tag===generation){stop();button.textContent="Ouvir forma";$("#v5-chord-info").textContent="Não foi possível carregar o áudio do violão. Tente novamente."}}};refresh();
   }
   function capo(){
     const s=typeof state!=="undefined"?state.songs.find(x=>x.id===state.selectedId):null;
@@ -194,10 +204,10 @@
     const label=tools.find(x=>x[0]===name)[1];
     panel.classList.remove("hidden");grid.classList.add("hidden");
     panel.innerHTML='<div class="v5-panel-header"><h2>'+esc(label)+'</h2><button type="button" class="v5-action" data-v5-close aria-label="Fechar ferramenta">‹ Ferramentas</button></div>';
-    renderers[name]();panel.querySelector("[data-v5-close]").focus({preventScroll:true});panel.scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+    renderers[name]();panel.querySelector("[data-v5-close]").focus({preventScroll:true});panel.scrollIntoView({block:"start",behavior:"auto"});
   }
   document.addEventListener("click",e=>{if(e.target.closest('[data-global-route="tools"]')){closePanel();return}const item=e.target.closest("[data-v5-open]");if(item){e.preventDefault();open(item.dataset.v5Open);return}if(e.target.closest("[data-v5-close]"))closePanel();});
   document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
   window.addEventListener("pagehide",stop);
-  window.CifraV5Tools={open,stop,close:closePanel};
+  window.CifraV5Tools={open,stop,close:closePanel,findVoicings:(root,q,noBarre)=>qualities[q]?findVoicings(root,q,noBarre):[]};
 })();

@@ -122,6 +122,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   let noiseCalibrationStarted = 0;
   let noiseSamples = [];
   let previousRms = 0;
+  let candidatePitch = 0, candidateFrames = 0, candidateSince = 0;
+  let referenceMuteUntil = 0;
   let attackIgnoreUntil = 0;
   let oneEuro = { value: 0, derivative: 0, time: 0 };
   let detectedStringIndex = null;
@@ -281,7 +283,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   function updateOneEuro(value, now) {
     if (!oneEuro.time) { oneEuro = { value, derivative: 0, time: now }; return value; } const dt = Math.max(.001, Math.min(.1, (now - oneEuro.time) / 1000)); const alpha = cutoff => 1 / (1 + (1 / (2 * Math.PI * cutoff)) / dt); const derivative = (value - oneEuro.value) / dt; oneEuro.derivative += alpha(1) * (derivative - oneEuro.derivative); const cutoff = 1.1 + .09 * Math.abs(oneEuro.derivative); oneEuro.value += alpha(cutoff) * (value - oneEuro.value); oneEuro.time = now; return oneEuro.value;
   }
-  function sensitivitySettings() { return state.sensitivity === "studio" ? { minRms: .0004, clarity: .72 } : state.sensitivity === "stage" ? { minRms: .0025, clarity: .80 } : { minRms: .0008, clarity: .75 }; }
+  function sensitivitySettings() { return state.sensitivity === "studio" ? { minRms: .0012, clarity: .82, gate: 2.6, frames: 3 } : state.sensitivity === "stage" ? { minRms: .006, clarity: .91, gate: 4.0, frames: 5 } : { minRms: .0028, clarity: .87, gate: 3.2, frames: 4 }; }
   function updateFilterTargets() { if (filters.length < 2) return; filters[0].frequency.value = 55; filters[1].frequency.value = 1400; }
   function updateModeCaption() {
     if (!ui.modeCaption) return;
@@ -290,8 +292,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     ui.modeCaption.textContent = "Manual \u00b7 " + noteForMidi(presetMidi(state.selected)) + " (" + (6 - state.selected) + "ª)";
   }
   function updateDiagnostic() {
-    if (ui.diagnostic) ui.diagnostic.textContent = captureEngine + " · " + (audioContext ? audioContext.state : "sem contexto") + " · RMS " + signalRms.toFixed(3);
-    if (ui.diagnosticLevel) ui.diagnosticLevel.style.width = Math.min(100, Math.max(0, signalRms * 4000)) + "%";
+    if (ui.diagnostic) ui.diagnostic.textContent = signalRms>0 ? "Corda reconhecida · nível " + Math.round(Math.min(100,signalRms*2300))+"%" : "Filtrando ruído · aguarde uma corda";
+    if (ui.diagnosticLevel) ui.diagnosticLevel.style.width = Math.min(100, Math.max(0, signalRms * 2300)) + "%";
   }
 
   function updatePresetLabel() {
@@ -454,23 +456,26 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     const frequency = frequencyForMidi(presetMidi(index));
     const requestToken = ++referenceRequest;
     try {
+      if(!stream)setAudioSessionType("playback");
       const context = await resumeAudioContext();
+      await window.CifraNylon.prepare(context);
       if (requestToken !== referenceRequest || root.classList.contains("hidden")) return;
       const now = context.currentTime;
+      referenceMuteUntil = performance.now()+3100;
       const master = context.createGain();
       master.gain.setValueAtTime(0.8, now);
       const output = window.CifraGuitarSynth.createOutput(context, master);
       const source = context.createBufferSource();
       const voiceGain = context.createGain();
-      source.buffer = window.CifraGuitarSynth.renderGuitarStringBuffer(context, frequency);
+      source.buffer = window.CifraGuitarSynth.renderGuitarStringBuffer(context, frequency, {stringIndex:index});
       voiceGain.gain.setValueAtTime(0.0001, now);
-      voiceGain.gain.linearRampToValueAtTime(0.2, now + 0.02);
-      voiceGain.gain.setValueAtTime(0.2, now + 1.3);
-      voiceGain.gain.linearRampToValueAtTime(0.0001, now + 1.35);
+      voiceGain.gain.linearRampToValueAtTime(0.8, now + 0.009);
+      voiceGain.gain.setValueAtTime(0.8, now + 2.5);
+      voiceGain.gain.linearRampToValueAtTime(0.0001, now + 2.8);
       source.connect(voiceGain);
       voiceGain.connect(output.input);
       source.start(now);
-      source.stop(now + 1.4);
+      source.stop(now + Math.min(2.85,source.buffer.duration));
       const sound = {
         nodes: [source],
         connections: [voiceGain, master].concat(output.nodes),
@@ -507,7 +512,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
           ui.referenceToggle.textContent = "♪";
           ui.referenceToggle.setAttribute("aria-label", "Tocar tom de referência");
         }
-      }, 1500);
+      }, 3100);
       showTarget(index);
     } catch (error) {
       console.error("Falha ao reproduzir o tom de referência:", error);
@@ -602,41 +607,42 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   }
   function processPitchFrame(frame, now) {
     if (!stream || !frame || frame.length < analysisWindowSize) return;
-    let sum = 0;
-    for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
-    signalRms = Math.sqrt(sum / frame.length);
-    if (!noiseCalibrationStarted) { noiseCalibrationStarted = now; noiseSamples = []; }
-    if (now - noiseCalibrationStarted <= 350) {
-      noiseSamples.push(signalRms);
-      if (noiseSamples.length > 32) noiseSamples.shift();
-      if (now - noiseCalibrationStarted >= 340 && noiseSamples.length) {
-        const sorted = noiseSamples.slice().sort((a, b) => a - b);
-        noiseFloor = Math.min(.006, Math.max(.00015, sorted[Math.floor((sorted.length - 1) * .22)]));
-      }
-    } else if (signalRms < noiseFloor * 2.4) {
-      noiseFloor = Math.min(.006, noiseFloor * .995 + signalRms * .005);
+    let sum=0;for(const x of frame)sum+=x*x;
+    const rms=Math.sqrt(sum/frame.length), settings=sensitivitySettings();
+    const reject=(message)=>{
+      candidatePitch=0;candidateFrames=0;candidateSince=0;signalRms=0;updateDiagnostic();
+      if(now-lastPitchAt>330 && ui.note.textContent!=="--")resetReading(message||"Toque uma corda isolada");
+    };
+    if(referenceSounds.size||now<referenceMuteUntil){reject("Aguardando o som de referência");return;}
+    if(!noiseCalibrationStarted)noiseCalibrationStarted=now;
+    if(now-noiseCalibrationStarted<450){noiseSamples.push(rms);const sorted=noiseSamples.slice().sort((a,b)=>a-b);noiseFloor=Math.max(.00015,Math.min(.035,sorted[Math.floor((sorted.length-1)*.22)]));reject("Calibrando o ruído do ambiente");return;}
+    const gate=Math.max(settings.minRms,noiseFloor*settings.gate);
+    if(rms<gate){
+      noiseFloor=Math.max(.00015,Math.min(.035,noiseFloor*.99+rms*.01));
+      reject();previousRms=rms;return;
     }
-    updateDiagnostic();
-    const settings = sensitivitySettings();
-    const gate = Math.max(settings.minRms, Math.min(noiseFloor * 2.0, settings.minRms * 4));
-    if (previousRms > .0008 && signalRms > previousRms * 2.5) attackIgnoreUntil = now + 35;
-    previousRms = signalRms;
-    if (signalRms < gate || now < attackIgnoreUntil) {
-      if (signalRms < gate && now - lastPitchAt > 350 && ui.note.textContent !== "--") resetReading("Toque uma corda para continuar");
-      return;
+    if(previousRms>settings.minRms && rms>previousRms*2.7)attackIgnoreUntil=now+30;
+    previousRms=rms;
+    if(now<attackIgnoreUntil){reject();return;}
+    const refs=(state.mode==="manual"&&state.selected!==null?[presetMidi(state.selected)]:[]).map(frequencyForMidi);
+    const reading=mpmFrequency(frame,audioContext.sampleRate,.91,settings.clarity,refs);
+    if(!reading||reading.frequency<55||reading.frequency>1100){
+      noiseFloor=Math.max(.00015,Math.min(.035,noiseFloor*.997+Math.min(rms,.035)*.003));
+      reject("Ruído ignorado · toque uma corda");return;
     }
-    const octaveReferences = (PRESETS[state.preset].midi || PRESETS.standard.midi).map(midi => frequencyForMidi(midi));
-    const reading = mpmFrequency(frame, audioContext.sampleRate, state.preset === "chromatic" ? .85 : .88, settings.clarity, octaveReferences);
-    if (!reading || reading.frequency < 55 || reading.frequency > 1100) {
-      if (now - lastPitchAt > 600 && ui.note.textContent !== "--") resetReading("Sinal fraco. Toque uma corda isolada.");
-      return;
+    if(state.preset!=="chromatic"){
+      const index=state.mode==="manual"?state.selected:nearestStringIndex(reading.frequency);
+      if(index===null||Math.abs(1200*Math.log2(reading.frequency/frequencyForMidi(presetMidi(index))))>280){reject("Toque a corda solta");return;}
     }
-    lastPitchAt = now;
-    smoothedFrequency = reading.frequency;
-    ui.quality.textContent = "Clareza " + Math.round(reading.confidence * 100) + "%";
-    ui.quality.style.setProperty("--quality", Math.round(reading.confidence * 100) + "%");
-    if (ui.qualityBar) ui.qualityBar.style.width = Math.round(reading.confidence * 100) + "%";
-    updatePitchDisplay(reading.frequency, now, reading.confidence);
+    const drift=candidatePitch?Math.abs(1200*Math.log2(reading.frequency/candidatePitch)):Infinity;
+    if(drift>16){if(now-lastPitchAt>330&&ui.note.textContent!=="--")resetReading("Sinal instável · toque uma corda isolada");candidatePitch=reading.frequency;candidateFrames=1;candidateSince=now;signalRms=0;updateDiagnostic();return;}
+    candidatePitch=(candidatePitch+reading.frequency)/2;candidateFrames++;
+    if(candidateFrames<settings.frames||now-candidateSince<75){signalRms=0;updateDiagnostic();return;}
+    lastPitchAt=now;signalRms=rms;smoothedFrequency=reading.frequency;updateDiagnostic();
+    ui.quality.textContent="Clareza "+Math.round(reading.confidence*100)+"%";
+    ui.quality.style.setProperty("--quality",Math.round(reading.confidence*100)+"%");
+    if(ui.qualityBar)ui.qualityBar.style.width=Math.round(reading.confidence*100)+"%";
+    updatePitchDisplay(reading.frequency,now,reading.confidence);
   }
 
   function processAudioFrame(now) {
@@ -879,8 +885,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
               workletWriteIndex = (workletWriteIndex + 1) % analysisWindowSize;
               workletSamplesSeen++;
             }
-            signalRms = Math.sqrt(chunkEnergy / chunk.length);
-            updateDiagnostic();
+            // Raw microphone energy is not a recognized instrument signal.
             if (workletSamplesSeen >= analysisWindowSize) {
               const frame = new Float32Array(analysisWindowSize);
               const tail = analysisWindowSize - workletWriteIndex;
@@ -903,6 +908,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       noiseCalibrationStarted = performance.now();
       noiseSamples = [];
       noiseFloor = .001;
+      candidatePitch=0;candidateFrames=0;candidateSince=0;referenceMuteUntil=0;
       previousRms = 0;
       attackIgnoreUntil = 0;
       oneEuro = { value: 0, derivative: 0, time: 0 };

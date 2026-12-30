@@ -37,8 +37,19 @@
   let guideStartPending = false;
   let guideRequestGeneration = 0;
   let formShift = 0;
+  let guidePlaybackToken = 0;
+  function updateLibraryPreviewButtons(){
+    document.querySelectorAll("[data-library-preview]").forEach(b=>{
+      const playing=b.dataset.libraryPreview===currentGuideAudioSongId&&currentGuideAudio&&!currentGuideAudio.paused;
+      b.classList.toggle("is-playing",Boolean(playing));
+      b.setAttribute("aria-pressed",String(Boolean(playing)));
+      b.innerHTML=playing?'<svg viewBox="0 0 24 24" class="ui-icon"><path d="M9 5v14m6-14v14"/></svg>':'<svg viewBox="0 0 24 24" class="ui-icon"><path d="m9 5 11 7-11 7z"/></svg>';
+    });
+  }
+
 
   function stopGuidePlayback() {
+    guidePlaybackToken++;
     document.querySelectorAll('[data-guide-action="play"]').forEach(button=>button.textContent="Ouvir");
     document.querySelectorAll(".v5-guide-progress").forEach(p=>p.value=0);
     if (currentGuideAudio) {
@@ -48,6 +59,7 @@
     if (currentGuideUrl) URL.revokeObjectURL(currentGuideUrl);
     currentGuideUrl = "";
     currentGuideAudioSongId = "";
+    updateLibraryPreviewButtons();
   }
 
   function randomId(prefix) {
@@ -498,6 +510,7 @@
         (badge ? '<span class="manager-song-tag manager-song-tag-exception">' + escapeHtml(badge) + "</span>" : "") +
         "</button>" +
         '<div class="manager-song-actions">' +
+        '<button type="button" class="manager-icon-button v51-preview-button" data-library-preview="' + escapeHtml(getMasterSong(song)?.id||song.id) + '" aria-label="Prévia de ' + escapeHtml(song.title) + '" title="Ouvir ou adicionar prévia" aria-pressed="false"><svg viewBox="0 0 24 24" class="ui-icon"><path d="m9 5 11 7-11 7z"/></svg></button>' +
         '<button type="button" class="manager-icon-button" data-edit-song="' + escapeHtml(song.id) +
         '" aria-label="Editar ' + escapeHtml(song.title) + '" title="Editar"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.8L19 8.4 15.6 5 4.8 15.8 4 20z"/></svg></button>' +
         '<details class="manager-menu manager-song-menu"><summary class="manager-menu-trigger" aria-label="Mais opções para ' +
@@ -509,6 +522,7 @@
         (song.custom ? "" : 'disabled title="As cifras originais são protegidas"') + ">Excluir</button></div></details>" +
         "</div></article>";
     }).join("");
+    updateLibraryPreviewButtons();
   }
 
   function renderPlaylists() {
@@ -1154,15 +1168,19 @@
   }
 
   async function playGuide(songId) {
-    if(currentGuideAudioSongId===songId&&currentGuideAudio){const player=currentGuideAudio;const playing=!player.paused;if(playing)player.pause();else await player.play().catch(()=>toast("Não foi possível retomar o guia."));document.querySelectorAll(".manager-audio-guide").forEach(guide=>{if(guide.dataset.songId===songId){const b=guide.querySelector('[data-guide-action="play"]');if(b)b.textContent=player.paused?"Ouvir":"Pausar";}});return;}
+    if(currentGuideAudioSongId===songId&&currentGuideAudio){const player=currentGuideAudio;const playing=!player.paused;if(playing)player.pause();else await player.play().catch(()=>toast("Não foi possível retomar o guia."));document.querySelectorAll(".manager-audio-guide").forEach(guide=>{if(guide.dataset.songId===songId){const b=guide.querySelector('[data-guide-action="play"]');if(b)b.textContent=player.paused?"Ouvir":"Pausar";}});updateLibraryPreviewButtons();return;}
     try {
+      const request=++guidePlaybackToken;
       const record = await getAudio(songId);
+      if(request!==guidePlaybackToken)return;
       if (!record) {
         toast("Não há guia gravado para esta música.");
         injectStageTools();
         return;
       }
       stopGuidePlayback();
+      window.CifraAudioPreview?.stop?.();
+      window.CifraAudio?.setSessionType("playback");
       currentGuideUrl = URL.createObjectURL(record.blob);
       currentGuideAudio = new Audio(currentGuideUrl);
       const player=currentGuideAudio;
@@ -1174,10 +1192,13 @@
         URL.revokeObjectURL(currentGuideUrl);
         currentGuideUrl = "";
         currentGuideAudioSongId = "";
+        updateLibraryPreviewButtons();
       };
       await currentGuideAudio.play();
+      updateLibraryPreviewButtons();
     } catch (error) {
       console.error("Falha reproduzindo guia:", error);
+      stopGuidePlayback();
       toast("Não foi possível reproduzir o guia de áudio.");
     }
   }
@@ -1244,7 +1265,7 @@
     const remoteTime = Date.parse(remoteRow && remoteRow.audio_updated_at || "") || 0;
     const localTime = Date.parse(audioRecord.updatedAt || song.audioUpdatedAt || "") || 0;
     if (remoteRow && remoteRow.audio_path && localTime <= remoteTime) return remoteRow.audio_path;
-    const extension = /mp4/i.test(audioRecord.blob.type) ? "m4a" : "webm";
+    const extension = /mp4/i.test(audioRecord.blob.type) ? "m4a" : /mpeg|mp3/i.test(audioRecord.blob.type) ? "mp3" : /wav/i.test(audioRecord.blob.type) ? "wav" : /ogg/i.test(audioRecord.blob.type) ? "ogg" : "webm";
     const objectPath = userId + "/" + song.id + "." + extension;
     await supabaseFetch("/storage/v1/object/audio-guides/" + objectPath.split("/").map(encodeURIComponent).join("/"), {
       method: "POST",
@@ -1644,7 +1665,42 @@
     if (window.CifraAudioPreview) window.CifraAudioPreview.stopChord();
   }
 
+  async function openLibraryPreview(songId){
+    const song=getSong(songId);if(!song)return;
+    try{const record=await getAudio(songId);
+      if(record){playGuide(songId);return;}
+      if(document.getElementById("manager-library-view").classList.contains("hidden"))return;
+      showPreviewOptions(song);
+    }catch(e){toast("Não foi possível consultar a prévia neste aparelho.");}
+  }
+  function showPreviewOptions(song){
+    document.querySelector(".v51-preview-dialog")?.remove();
+    const dialog=document.createElement("dialog");dialog.className="v51-preview-dialog";
+    dialog.innerHTML='<div class="v51-preview-dialog-head"><span class="v51-preview-kicker">PRÉVIA DA MÚSICA</span><button type="button" class="v5-action" data-preview-close aria-label="Fechar">×</button></div><h2>'+escapeHtml(song.title)+'</h2><p>Adicione um trecho do seu acervo ou grave um guia. Ele fica disponível neste aparelho; a sincronização usa sua conta, se configurada.</p><button type="button" class="v5-action primary" data-preview-import>Importar áudio (até 30 s)</button><button type="button" class="v5-action" data-preview-harmony>Ouvir a harmonia da cifra</button><button type="button" class="v5-action" data-preview-record>Abrir palco e gravar guia</button><p role="status" class="v51-preview-status"></p><input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm" hidden>';
+    document.body.append(dialog);dialog.showModal();dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+    dialog.querySelector("[data-preview-close]").onclick=()=>dialog.close();
+    dialog.querySelector("[data-preview-harmony]").onclick=()=>{dialog.close();openSong(song.id);queueMicrotask(()=>{const preview=document.querySelector(".stage-card .preview-toggle");if(preview&&!preview.disabled)preview.click();else toast("Esta cifra ainda não tem acordes para a prévia harmônica.");});};
+    dialog.querySelector("[data-preview-record]").onclick=()=>{dialog.close();openSong(song.id);const guide=[...document.querySelectorAll(".manager-audio-guide")].find(g=>g.dataset.songId===song.id);if(guide){guide.open=true;guide.scrollIntoView({block:"center"});}};
+    const input=dialog.querySelector("input");dialog.querySelector("[data-preview-import]").onclick=()=>input.click();
+    input.onchange=async()=>{
+      const file=input.files[0], label=dialog.querySelector(".v51-preview-status");if(!file)return;
+      if(file.size>12*1024*1024){label.textContent="Escolha um trecho de até 12 MB.";return}
+      label.textContent="Validando o trecho…";
+      const url=URL.createObjectURL(file);const media=new Audio();media.preload="metadata";
+      try{
+        const duration=await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error("Tempo limite lendo áudio.")),7000);media.onloadedmetadata=()=>{clearTimeout(timeout);resolve(media.duration)};media.onerror=()=>{clearTimeout(timeout);reject(Error("Formato de áudio não reconhecido."))};media.src=url;});
+        if(!Number.isFinite(duration)||duration>30||duration<=0)throw Error("Escolha um trecho de áudio entre 1 e 30 segundos.");
+        if(await getAudio(song.id)&&!window.confirm("Substituir o guia salvo desta música?"))return;
+        const updatedAt=new Date().toISOString();await putAudio(song.id,file,updatedAt);song.audioUpdatedAt=updatedAt;song.audioDeletedAt="";markSongUpdated(song);saveState();
+        dialog.close();toast("Prévia salva no aparelho.");renderLibrary();injectStageTools();
+      }catch(error){label.textContent=error.message||"Não foi possível importar o áudio.";}
+      finally{media.removeAttribute("src");media.load();URL.revokeObjectURL(url);input.value="";}
+    };
+  }
   function handleLibraryClick(event) {
+    const previewButton=event.target.closest("[data-library-preview]");
+    if(previewButton){openLibraryPreview(previewButton.dataset.libraryPreview);return;}
+
     const favoriteButton = event.target.closest("[data-toggle-favorite]");
     if (favoriteButton) {
       toggleSongFavorite(favoriteButton.dataset.toggleFavorite);

@@ -44,73 +44,7 @@ function guitarDecayForFrequency(frequency) {
   }
 
   function renderGuitarStringBuffer(context, frequency, options = {}) {
-    const sampleRate = context.sampleRate;
-    const roundedFrequency = Math.round(frequency * 10) / 10;
-    const decaySeconds = Math.max(1.8, Math.min(3.2, Number(options.decaySeconds) || guitarDecayForFrequency(frequency)));
-    const pluckPosition = Math.max(0.08, Math.min(0.32, Number(options.pluckPosition) || 0.2));
-    const key = sampleRate + ":" + roundedFrequency.toFixed(1) + ":" + decaySeconds.toFixed(2) + ":" + pluckPosition.toFixed(2);
-    const cached = guitarBufferCache.get(key);
-    if (cached) return cached;
-
-    const period = sampleRate / frequency;
-    const delay = Math.max(2, period - 0.5);
-    const integerDelay = Math.floor(delay);
-    const fraction = delay - integerDelay;
-    const omega = 2 * Math.PI * frequency / sampleRate;
-    const denominator = Math.sin((1 + fraction) * omega / 2);
-    const allpass = Math.abs(denominator) < 1e-9
-      ? 1
-      : Math.sin((1 - fraction) * omega / 2) / denominator;
-    const durationSamples = Math.ceil(sampleRate * decaySeconds);
-    const buffer = context.createBuffer(1, durationSamples, sampleRate);
-    const output = buffer.getChannelData(0);
-    const filteredNoise = new Float32Array(integerDelay);
-    const delayLine = new Float32Array(integerDelay);
-    const pickDelay = Math.max(1, Math.round(period * pluckPosition));
-    const cutoff = Math.min(sampleRate * 0.42, Math.max(900, frequency * 7));
-    const lowpassCoefficient = 1 - Math.exp(-2 * Math.PI * cutoff / sampleRate);
-    let lowpassState = 0;
-    let peak = 0;
-
-    for (let i = 0; i < integerDelay; i++) {
-      const noise = Math.random() * 2 - 1;
-      lowpassState += lowpassCoefficient * (noise - lowpassState);
-      filteredNoise[i] = lowpassState;
-    }
-    for (let i = 0; i < integerDelay; i++) {
-      const delayedNoise = i >= pickDelay ? filteredNoise[i - pickDelay] : 0;
-      const click = i < sampleRate * 0.003
-        ? Math.sin(2 * Math.PI * 2400 * i / sampleRate) * Math.exp(-i / (sampleRate * 0.0012)) * 0.08
-        : 0;
-      const taper = Math.exp(-i / (sampleRate * 0.02));
-      const excitation = (filteredNoise[i] - delayedNoise + click) * taper;
-      delayLine[i] = excitation;
-      peak = Math.max(peak, Math.abs(excitation));
-    }
-
-    const normalization = peak > 0 ? 0.72 / peak : 1;
-    for (let i = 0; i < integerDelay; i++) delayLine[i] *= normalization;
-    const feedback = Math.pow(10, -3 / (frequency * decaySeconds));
-    let writeIndex = 0;
-    let previousInput = 0;
-    let previousAllpass = 0;
-    let previousFiltered = 0;
-
-    for (let i = 0; i < durationSamples; i++) {
-      const input = delayLine[writeIndex];
-      const fractional = allpass * input + previousInput - allpass * previousAllpass;
-      previousInput = input;
-      previousAllpass = fractional;
-      const filtered = 0.5 * (fractional + previousFiltered);
-      previousFiltered = fractional;
-      output[i] = input;
-      delayLine[writeIndex] = filtered * feedback;
-      writeIndex = (writeIndex + 1) % integerDelay;
-    }
-
-    guitarBufferCache.set(key, buffer);
-    if (guitarBufferCache.size > 128) guitarBufferCache.delete(guitarBufferCache.keys().next().value);
-    return buffer;
+    return window.CifraNylon.render(context, frequency, options.stringIndex);
   }
 
   function createGuitarOutput(context, masterGain) {
@@ -120,18 +54,18 @@ function guitarDecayForFrequency(frequency) {
     const lowpass = context.createBiquadFilter();
     const compressor = context.createDynamicsCompressor();
     highpass.type = "highpass";
-    highpass.frequency.value = 70;
+    highpass.frequency.value = 45;
     highpass.Q.value = 0.707;
     bodyPeak.type = "peaking";
     bodyPeak.frequency.value = 105;
     bodyPeak.Q.value = 1.8;
-    bodyPeak.gain.value = 4;
+    bodyPeak.gain.value = 0;
     warmthPeak.type = "peaking";
     warmthPeak.frequency.value = 220;
     warmthPeak.Q.value = 1;
-    warmthPeak.gain.value = 2;
+    warmthPeak.gain.value = 0;
     lowpass.type = "lowpass";
-    lowpass.frequency.value = 4800;
+    lowpass.frequency.value = 9500;
     lowpass.Q.value = 0.65;
     compressor.threshold.value = -18;
     compressor.knee.value = 18;
@@ -526,15 +460,19 @@ function guitarDecayForFrequency(frequency) {
   }
 
   function guitarNotesForChord(chord) {
+    const parsed = parseChordParts(chord);
+    if (!parsed) return [];
+    const root = NOTE_TO_SEMI[parsed.root], type = (parsed.minor ? "m" : "") + (parsed.rest || "");
+    const known = CHORD_SHAPES[chord];
+    const shapes = known ? [known] : (window.CifraV5Tools?.findVoicings?.(root,type,false)||[]);
+    const shape = shapes[0];
+    const tuning = [40,45,50,55,59,64];
+    if (shape) return shape.frets.flatMap((f,i)=>f<0?[]:[{midi:tuning[i]+f,stringIndex:i}]);
     const pitchClasses = chordPitchClasses(chord);
-    if (!pitchClasses.length) return [];
-    const tuning = [40, 45, 50, 55, 59, 64];
-    return tuning.map(openNote => {
-      for (let fret = 0; fret <= 7; fret++) {
-        const candidate = openNote + fret;
-        if (pitchClasses.includes(candidate % 12)) return candidate;
-      }
-      return openNote;
+    if(!pitchClasses.length)return [];
+    return tuning.flatMap((open,i)=>{
+      const f=Array.from({length:8},(_,f)=>f).find(f=>pitchClasses.includes((open+f)%12));
+      return f===undefined?[]:[{midi:open+f,stringIndex:i}];
     });
   }
 
@@ -597,7 +535,7 @@ function guitarDecayForFrequency(frequency) {
     if (!notes.length) return;
     const orderedNotes = direction === "↑" ? notes.slice(2).reverse() : notes;
     let delay = 0;
-    orderedNotes.forEach((midi, index) => {
+    orderedNotes.forEach(({midi,stringIndex}, index) => {
       if (index) {
         delay += direction === "↑" ? 0.01 + Math.random() * 0.004 : 0.018 + Math.random() * 0.008;
       }
@@ -605,13 +543,13 @@ function guitarDecayForFrequency(frequency) {
       const source = context.createBufferSource();
       const envelope = context.createGain();
       const frequency = midiFrequency(midi);
-      const buffer = renderGuitarStringBuffer(context, frequency);
+      const buffer = renderGuitarStringBuffer(context, frequency, {stringIndex});
       const velocity = 0.9 + Math.random() * 0.2;
       const duration = buffer.duration;
       source.buffer = buffer;
       envelope.gain.setValueAtTime(0.0001, start);
-      envelope.gain.linearRampToValueAtTime(0.17 * velocity, start + 0.004);
-      envelope.gain.setValueAtTime(0.17 * velocity, start + Math.max(0.005, duration - 0.035));
+      envelope.gain.linearRampToValueAtTime(0.54 * velocity, start + 0.004);
+      envelope.gain.setValueAtTime(0.54 * velocity, start + Math.max(0.005, duration - 0.035));
       envelope.gain.linearRampToValueAtTime(0.0001, start + duration);
       source.connect(envelope);
       envelope.connect(guitarInput);
@@ -628,7 +566,7 @@ function guitarDecayForFrequency(frequency) {
     oscillator.type = "triangle";
     oscillator.frequency.setValueAtTime(accent ? 920 : 720, atTime);
     gain.gain.setValueAtTime(0.0001, atTime);
-    gain.gain.linearRampToValueAtTime(accent ? 0.075 : 0.045, atTime + 0.003);
+    gain.gain.linearRampToValueAtTime(accent ? 0.65 : 0.42, atTime + 0.003);
     gain.gain.exponentialRampToValueAtTime(0.0001, atTime + 0.055);
     oscillator.connect(gain);
     gain.connect(masterGain);
@@ -682,15 +620,16 @@ function guitarDecayForFrequency(frequency) {
       window.CifraAudio.setSessionType("playback");
       context = new AudioContextConstructor();
       await context.resume();
+      await window.CifraNylon.prepare(context);
       if (token !== isolatedChordGeneration) {
         await context.close();
         return;
       }
       const at = context.currentTime + .025;
       const masterGain = context.createGain();
-      masterGain.gain.setValueAtTime(.42, at);
-      masterGain.gain.setValueAtTime(.42, at + .45);
-      masterGain.gain.exponentialRampToValueAtTime(.0001, at + 1.65);
+      masterGain.gain.setValueAtTime(.75, at);
+      masterGain.gain.setValueAtTime(.75, at + 1.5);
+      masterGain.gain.exponentialRampToValueAtTime(.0001, at + 2.65);
       const output = createGuitarOutput(context, masterGain);
       const controller = {
         context,
@@ -705,7 +644,7 @@ function guitarDecayForFrequency(frequency) {
       scheduleStrum(controller, concertChord, "↓", at);
       isolatedChordSound.timer = window.setTimeout(() => {
         if (token === isolatedChordGeneration) stopIsolatedChord();
-      }, 1900);
+      }, 2900);
     } catch (error) {
       if (context && context.state !== "closed") context.close().catch(() => {});
       console.warn("Falha ao tocar acorde isolado:", error);
@@ -931,6 +870,7 @@ function guitarDecayForFrequency(frequency) {
 
     try {
       await context.resume();
+      if (!metronomeOnly) await window.CifraNylon.prepare(context);
       if (currentPreview !== controller || previewGeneration !== generation) {
         if (context.state !== "closed") context.close().catch(() => {});
         return;
