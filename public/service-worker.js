@@ -1,7 +1,7 @@
 "use strict";
-const CACHE_NAME = "cifracheck-shell-v17";
+const CACHE_NAME = "cifracheck-shell-v18";
 const APP_SHELL = [
- "./", "./index.html", "./app-icon.svg", "./apple-touch-icon.png", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
+ "./", "./app-icon.svg", "./apple-touch-icon.png", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
  "./data/resenha.json", "./data/songs.json", "./js/app.js", "./js/audio.js", "./js/nylon.js", "./js/chords.js",
  "./js/data.js", "./js/legacy-core.js", "./js/legacy-manager.js", "./js/legacy-navigation.js",
  "./js/legacy-weather.js", "./js/tuner.js", "./js/tuner-worklet.js", "./js/v5-tools.js",
@@ -13,8 +13,8 @@ const OPTIONAL = APP_SHELL.filter(path=>path.startsWith("./sounds/")||path.start
 const CORE = APP_SHELL.filter(path=>!OPTIONAL.includes(path));
 const deadline = (promise,ms) => Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(Error("timeout")),ms))]);
 async function fetchAndCache(cache,path){
- const response=await deadline(fetch(new Request(path,{cache:"reload"})),6000);
- if(!response.ok)throw Error("HTTP "+response.status);
+ const response=await deadline(fetch(new Request(path,{cache:"reload",redirect:"error"})),6000);
+ if(!response.ok||response.redirected)throw Error("Resposta inválida para "+path+": "+response.status);
  await cache.put(path,response);
 }
 self.addEventListener("install",event=>event.waitUntil((async()=>{
@@ -31,7 +31,7 @@ self.addEventListener("install",event=>event.waitUntil((async()=>{
 self.addEventListener("activate",event=>event.waitUntil((async()=>{
  // Keep the immediately preceding version for suspended iOS clients.
  const names=await caches.keys();
- await Promise.all(names.filter(key=>key.startsWith("cifracheck-shell-")&&key!==CACHE_NAME&&key!=="cifracheck-shell-v16").map(key=>caches.delete(key)));
+ await Promise.all(names.filter(key=>key.startsWith("cifracheck-shell-")&&key!==CACHE_NAME&&key!=="cifracheck-shell-v16"&&key!=="cifracheck-shell-v17").map(key=>caches.delete(key)));
  await self.clients.claim();
 })()));
 self.addEventListener("fetch", event => {
@@ -39,7 +39,22 @@ self.addEventListener("fetch", event => {
  if(request.method!=="GET"||new URL(request.url).origin!==self.location.origin)return;
  const url=new URL(request.url);
  if(request.mode==="navigate"){
-   event.respondWith(caches.open(CACHE_NAME).then(async cache=>(await cache.match("./index.html"))||deadline(fetch(request),5000).catch(()=>new Response("Abra o Cifra Check novamente com internet.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}}))));return;
+   // Cloudflare redirects /index.html to /. Serving the followed response from
+   // CacheStorage violates Safari's manual navigation redirect mode.
+   event.respondWith((async()=>{
+     const cache=await caches.open(CACHE_NAME);
+     const cached=await cache.match("./");
+     if(cached&&cached.ok&&!cached.redirected)return cached;
+     // Only request the canonical URL; never follow a redirect for an app launch.
+     try{
+       const response=await deadline(fetch(new Request(new URL("./",self.registration.scope),{cache:"no-cache",redirect:"error"})),5000);
+       if(response.ok&&!response.redirected)return response;
+     }catch(_){}
+     // Earlier releases also cached "/" separately. Use only a clean response.
+     const previous=await caches.match("./");
+     if(previous&&previous.ok&&!previous.redirected)return previous;
+     return new Response("Abra o Cifra Check novamente com internet.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}});
+   })());return;
  }
  if(/\/data\/(?:songs|resenha)\.json$/.test(url.pathname)){
    event.respondWith((async()=>{
