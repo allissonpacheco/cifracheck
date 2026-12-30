@@ -59,6 +59,25 @@ async function main(){
  }
  const loc=(page,selector)=>page.locator(selector);
  const snap=(page,name)=>page.screenshot({path:path.join(out,name+".png"),animations:"disabled"});
+ async function assertTunerLayout(page,strictFit=false){
+   await page.waitForFunction(()=>document.querySelector(".tuner-string-option")?.style.top!=="");
+   const result=await page.evaluate(()=>{
+     const box=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};
+     const qs=s=>document.querySelector(s),b=s=>box(qs(s));
+     const buttons=[...document.querySelectorAll(".tuner-string-button")].map(e=>({button:box(e),label:box(e.querySelector("small"))}));
+     const note=b(".tuner-note-line"),detail=b(".tuner-readout-detail"),meter=b(".tuner-meter-panel"),progress=b(".tuner-session"),instrument=b(".tuner-instrument-area"),controls=b(".tuner-controls"),nav=b("#global-nav");
+     const pegs=[...document.querySelectorAll(".tuner-tuner")].map(box);
+     const wood=box(qs("#tuner-headstock>path"));
+     return {buttons,note,detail,meter,progress,instrument,controls,nav,pegs,wood,width:innerWidth,scroll:document.documentElement.scrollWidth};
+   });
+   assert(result.buttons.every(({button:b,label:l})=>b.width>=44&&b.height>=44&&l.top>=b.top&&l.bottom<=b.bottom&&l.left>=b.left&&l.right<=b.right),"String number must be inside its touch button");
+   for(let i of [0,1,3,4])assert(result.buttons[i].button.bottom+2<=result.buttons[i+1].button.top,"String buttons must not overlap");
+   assert(result.note.right<=result.detail.left+1,"Note and verdict must not overlap");
+   assert(result.meter.bottom<=result.progress.top+1&&result.progress.bottom<=result.instrument.top+1&&result.instrument.bottom<=result.controls.top+2,"Tuner sections must not overlap");
+   assert(result.scroll<=result.width+1,"No horizontal mobile overflow");
+   if(strictFit)assert(result.controls.bottom<=result.nav.top+2,"Primary controls must fit above mobile navigation");
+   assert(result.wood.width>=(result.width<=360?110:120),"Headstock must fill its available space at mobile sizes");
+ }
  const mobile=await newPage({width:390,height:844});const p=mobile.page;
  await snap(p,"mobile-inicio");
  await loc(p,'#global-nav [data-global-route="tools"]').click();await loc(p,"#v5-tool-grid").waitFor({state:"visible"});assert.equal(await loc(p,".v5-tool-tile").count(),8);await snap(p,"mobile-ferramentas");
@@ -73,7 +92,7 @@ async function main(){
  await open("capo");assert.equal(await loc(p,"#v5-capo-results .v5-minicard").count(),8);await close();
  await open("harmony");assert.equal(await loc(p,"#v5-field .v5-minicard").count(),7);assert.equal(await loc(p,"#v5-fretboard .v5-fret").count(),78);await close();
  await open("practice");await loc(p,"#v5-practice-state").selectOption("learning");await loc(p,"#v5-practice-goal").fill("110");await loc(p,"#v5-save-practice").click();assert.equal(await loc(p,"#v5-practice-goal").inputValue(),"110");await close();
- await loc(p,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(p,"#manager-tuner-view").waitFor({state:"visible"});await loc(p,"#tuner-tuning-open").click();await loc(p,"#v5-tuning-input").fill("D2 A2 D3 G3 B3 E4");await loc(p,"#v5-tuning-save").click();assert.match(await loc(p,"#v5-tuning-status").textContent(),/salva/);await loc(p,"[data-tuner-sheet-close]").first().click();await snap(p,"mobile-afinador");
+ await loc(p,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(p,"#manager-tuner-view").waitFor({state:"visible"});await loc(p,"#tuner-tuning-open").click();await loc(p,"#v5-tuning-input").fill("D2 A2 D3 G3 B3 E4");await loc(p,"#v5-tuning-save").click();assert.match(await loc(p,"#v5-tuning-status").textContent(),/salva/);await loc(p,"[data-tuner-sheet-close]").first().click();await assertTunerLayout(p,true);await snap(p,"mobile-afinador");
  assert.deepEqual(await loc(p,".tuner-string-list-left [data-tuner-string]").evaluateAll(es=>es.map(e=>e.dataset.tunerString)),["0","1","2"]);
  assert.deepEqual(await loc(p,".tuner-string-list-right [data-tuner-string]").evaluateAll(es=>es.map(e=>e.dataset.tunerString)),["3","4","5"]);
  await loc(p,"#tuner-tuning-open").click();await loc(p,'[data-tuner-preset="standard"]').click();await loc(p,"[data-tuner-sheet-close]").first().click();
@@ -82,9 +101,16 @@ async function main(){
  await p.waitForFunction(()=>document.querySelector("#tuner-verdict").dataset.kind==="tuned",{},{timeout:12000});
  assert.match(await loc(p,"#tuner-verdict-text").textContent(),/6ª CORDA AFINADA/);
  assert.equal(await loc(p,'[data-tuner-string="0"]').evaluate(el=>el.classList.contains("was-tuned")),true);
- await snap(p,"mobile-afinada");await p.evaluate(()=>window.__tunerFixture.gain.gain.value=0);await p.waitForTimeout(2100);
+ await snap(p,"mobile-afinada");
+ for(const [i,f] of [[1,110],[2,146.832],[3,196],[4,246.942],[5,329.628]]){
+   await p.evaluate(()=>window.__tunerFixture.gain.gain.value=0);await p.waitForTimeout(180);
+   await p.evaluate(f=>{window.__tunerFixture.osc.frequency.value=f;window.__tunerFixture.gain.gain.value=.16},f);
+   await p.waitForFunction(i=>document.querySelector('[data-tuner-string="'+i+'"]').classList.contains("was-tuned"),i,{timeout:12000});
+ }
+ assert.match(await loc(p,"#tuner-progress").textContent(),/Todas as 6/);
+ await snap(p,"mobile-seis-cordas");await p.evaluate(()=>window.__tunerFixture.gain.gain.value=0);await p.waitForTimeout(2100);
  assert.equal(await loc(p,'[data-tuner-string="0"]').evaluate(el=>el.classList.contains("was-tuned")),true);
- await loc(p,"#tuner-reset-checks").click();assert.match(await loc(p,"#tuner-progress").textContent(),/0 de 6/);
+ await loc(p,"#tuner-reset-checks").click();assert.match(await loc(p,"#tuner-progress").textContent(),/0 de 6/);await loc(p,"#tuner-next-string").click();assert.equal(await loc(p,"#tuner-auto-toggle").getAttribute("aria-checked"),"false");await loc(p,"#tuner-auto-toggle").click();
  await loc(p,"#tuner-mic-toggle").click();await p.evaluate(()=>window.__tunerFixture.context.close());
  await loc(p,'#global-nav [data-global-route="library"]').click();await loc(p,"#manager-library-view").waitFor({state:"visible"});await loc(p,"#manager-library-search").fill("exercicio");assert.equal(await loc(p,".manager-song-row").count(),1);await loc(p,'[data-library-preview="1A"]').click();await loc(p,".v51-preview-dialog").waitFor({state:"visible"});
  // Import a generated single-note exercise, not music.
@@ -96,11 +122,14 @@ async function main(){
  await loc(p,".stage-more-menu summary").first().click();await loc(p,'[data-stage-action="v5-tuner"]').click();await loc(p,".v5-stage-return").click();await loc(p,"body.manager-stage-active").waitFor();
  await loc(p,'#global-nav [data-global-route="playlists"]').click();await loc(p,"#manager-playlists-view").waitFor({state:"visible"});const playlist=loc(p,"[data-playlist-play]").first();await playlist.click();await loc(p,"body.manager-stage-active").waitFor();await loc(p,".thumb-bar").waitFor({state:"visible"});
  await mobile.context.close();
+ for(const [w,h] of [[320,667],[430,932]]){
+  const small=await newPage({width:w,height:h});await loc(small.page,'#global-nav [data-global-route="tools"]').click();await loc(small.page,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(small.page,"#manager-tuner-view").waitFor({state:"visible"});await assertTunerLayout(small.page,w>320);await snap(small.page,"afinador-"+w);await small.context.close();
+ }
  const desktop=await newPage({width:1366,height:900});await snap(desktop.page,"desktop-inicio");await loc(desktop.page,'#global-nav [data-global-route="tools"]').click();await snap(desktop.page,"desktop-ferramentas");await desktop.context.close();
  // Service worker test: use only the disposable local fixture, no external accounts.
  const off=await newPage({width:390,height:844},true);
  await off.page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await off.page.waitForFunction(()=>!document.getElementById("cifra-startup"));
- const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v18"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
+ const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v19"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
  await off.page.evaluate(()=>localStorage.setItem("v52-test-preserve","intacto"));
  await off.context.setOffline(true);await off.page.reload();await off.page.waitForFunction(()=>!!window.CifraV5Tools);
  await loc(off.page,'#global-nav [data-global-route="tools"]').click();assert.equal(await loc(off.page,".v5-tool-tile").count(),8);assert.equal(await off.page.evaluate(()=>localStorage.getItem("v52-test-preserve")),"intacto");

@@ -209,3 +209,95 @@ body.manager-stage-active .thumb-bar {border-radius:999px;height:54px;align-item
 }
 
 @media screen and (max-width:1023px){.tuner-instrument-area{--tuner-button-size:42px;min-height:265px}.tuner-string-option{gap:1px}.tuner-string-option>small{font-size:9px;line-height:1}.tuner-screen{padding-bottom:18px}.tuner-controls{margin-top:14px}}
+
+/* V5.4 — precision studio: fit the actual headstock, not an arbitrary neck height. */
+@media screen {
+#manager-tuner-view .tuner-screen{width:min(100%,640px);margin:0 auto;gap:9px;height:auto!important;min-height:0!important;padding:0 0 10px;overflow:visible}
+#manager-tuner-view .tuner-header{flex:0 0 auto;min-height:42px;gap:8px}
+#manager-tuner-view .tuner-tuning-select{flex:1 1 auto;max-width:none;min-height:44px;justify-content:flex-start;border-radius:14px;font-size:12px;font-weight:750;overflow:hidden}
+#manager-tuner-view .tuner-tuning-select>span{flex:1;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#manager-tuner-view .tuner-auto-toggle{flex:0 0 80px;min-width:80px;height:40px;font-size:11px;letter-spacing:0}
+#manager-tuner-view .tuner-meter-panel{display:flex!important;flex:0 0 auto;flex-direction:column;gap:7px;padding:12px;min-height:0;overflow:hidden;grid-template-rows:none!important;box-shadow:0 8px 24px #0002;border-radius:20px!important;outline-offset:0}
+#manager-tuner-view .tuner-meter-topline{display:flex;gap:6px;min-height:13px;line-height:1.1;letter-spacing:0;font-size:10px}
+#tuner-signal-state{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#manager-tuner-view .tuner-quality-label{flex:0 0 auto;margin-left:0;font-size:10px}
+#manager-tuner-view .tuner-quality-meter{flex:0 0 34px}
+#manager-tuner-view .tuner-readout{display:grid;grid-template-columns:minmax(66px,.7fr) minmax(0,1.65fr);align-items:center;gap:8px;min-height:61px}
+#manager-tuner-view .tuner-note-line{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:0;overflow:visible}
+#manager-tuner-view #tuner-note{font-size:40px;letter-spacing:-.06em;line-height:1;font-weight:850;white-space:nowrap}
+#manager-tuner-view #tuner-frequency{font-size:11px;line-height:1.2;overflow:visible;white-space:nowrap}
+#manager-tuner-view #tuner-readout-separator{display:none!important}
+#manager-tuner-view .tuner-readout-detail{display:grid;justify-items:end;align-content:center;gap:4px;min-width:0}
+#manager-tuner-view .tuner-cents-pill{position:static;transform:none;z-index:auto;min-width:43px;min-height:20px;padding:3px 8px;font-size:11px;background:var(--bg);line-height:1.1;font-weight:800}
+#manager-tuner-view .tuner-verdict{width:100%;min-width:0;min-height:38px;padding:6px 7px;gap:6px;font-size:clamp(12px,3.5vw,17px);border-radius:11px;box-shadow:none;justify-content:center}
+#manager-tuner-view #tuner-verdict-symbol{font-size:20px;flex:0 0 auto}
+#manager-tuner-view #tuner-verdict-text{flex:0 1 auto;min-width:0;overflow-wrap:normal;line-height:1.14}
+#manager-tuner-view .tuner-meter-scale{height:62px!important;min-height:62px!important;margin:0 14px}
+#manager-tuner-view .tuner-track-core{height:62px!important;min-height:62px!important}
+#manager-tuner-view .tuner-pitch-mark{font-size:15px}
+#manager-tuner-view .tuner-meter-guidance{display:flex;align-items:center;gap:6px;min-height:0;flex-wrap:nowrap;justify-content:space-between}
+#manager-tuner-view #tuner-direction{flex:1 1 auto;min-width:0;font-size:10px;line-height:1.2;text-align:left;overflow-wrap:break-word;white-space:normal}
+#manager-tuner-view .tuner-diagnostic{flex:0 0 auto;display:flex;justify-content:flex-end;gap:5px;min-height:0}
+#manager-tuner-view .tuner-diagnostic>span:first-child{font-size:9px;font-family:var(--sans);max-width:78px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#manager-tuner-view .tuner-diagnostic-meter{flex:0 0 24px}
+#manager-tuner-view .tuner-session{padding:2px 0;display:flex;gap:7px;align-items:center;min-height:39px}
+.tuner-session-info{flex:1 1 auto;min-width:0;display:grid;gap:5px}
+#tuner-progress{font-size:12px;line-height:1.1;overflow-wrap:normal}
+.tuner-progress-dots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;width:min(100%,156px)}
+.tuner-progress-dots>i{height:4px;border-radius:4px;background:var(--border-strong)}
+.tuner-progress-dots>i.checked{background:#38d88c;box-shadow:0 0 6px #38d88c40}
+#tuner-next-string,#tuner-reset-checks{display:flex;align-items:center;justify-content:center;gap:4px;min-height:40px;border:1px solid var(--border);border-radius:12px;background:var(--surface-elev);color:var(--accent);font-size:11px;flex:0 0 auto;padding:7px 9px;touch-action:manipulation}
+#tuner-reset-checks{width:42px;padding:0}
+#tuner-next-string .ui-icon,#tuner-reset-checks .ui-icon{width:17px;height:17px}
+#tuner-next-string:disabled{opacity:.38}
+#manager-tuner-view .tuner-instrument-area{--tuner-button-size:56px;--tuner-button-height:52px;display:grid;grid-template-columns:minmax(58px,18%) minmax(0,1fr) minmax(58px,18%);gap:3px;flex:0 0 auto;position:relative;height:clamp(275px,39dvh,365px);min-height:275px;max-height:none;width:100%;align-items:stretch;margin:0;overflow:visible;border-radius:22px;background:radial-gradient(ellipse at 50% 44%,rgba(119,30,56,.14),transparent 64%)}
+#manager-tuner-view .tuner-headstock-frame{position:relative;min-height:0;width:100%;height:100%;display:flex;align-items:flex-start;justify-content:center;overflow:visible;isolation:isolate}
+#manager-tuner-view .tuner-headstock{position:relative;z-index:1;display:block;max-height:none;width:100%;height:100%;overflow:visible;pointer-events:auto;filter:drop-shadow(0 8px 12px #0004)!important}
+#manager-tuner-view .tuner-tuner{cursor:pointer;pointer-events:bounding-box}
+#manager-tuner-view .tuner-tuner.active>circle{stroke:var(--accent);stroke-width:3}
+#manager-tuner-view .tuner-tuner.is-in-tune>circle{stroke:#38d88c;stroke-width:3}
+#manager-tuner-view .tuner-string-list{position:relative;min-width:0;overflow:visible;padding:0}
+#manager-tuner-view .tuner-string-option{position:absolute;left:50%;width:var(--tuner-button-size);height:var(--tuner-button-height);transform:translateX(-50%);padding:0;display:block}
+#manager-tuner-view .tuner-string-option>.tuner-string-button{position:relative;inset:auto;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;width:100%;height:100%;min-width:44px;min-height:44px;padding:4px 0;transform:none;border-radius:15px;touch-action:manipulation;font-variant-numeric:tabular-nums;box-shadow:0 4px 9px #0002!important;background:linear-gradient(160deg,var(--surface-elev),var(--surface))}
+#manager-tuner-view .tuner-string-button>span{font-size:19px;font-weight:850;line-height:1}
+#manager-tuner-view .tuner-string-button>small{display:block;font-size:10px;line-height:1.1;color:var(--text-muted);font-weight:650}
+#manager-tuner-view .tuner-string-button.active{border:1.5px solid var(--accent);color:var(--accent);background:var(--accent-dim);box-shadow:0 0 14px #bc94ff20!important}
+#manager-tuner-view .tuner-string-button.is-in-tune,#manager-tuner-view .tuner-string-button.was-tuned:not(.active){border-color:#38d88c;color:#38d88c;background:#123b2b}
+#manager-tuner-view .tuner-string-button.is-in-tune>small,#manager-tuner-view .tuner-string-button.was-tuned:not(.active)>small{color:#b1efce}
+#manager-tuner-view .tuner-string-button i{top:-3px;right:-3px;width:17px;height:17px;font-size:10px}
+#manager-tuner-view .tuner-controls{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(104px,1fr);gap:8px;max-width:480px;width:100%;align-self:center;margin:0!important;min-height:49px}
+#manager-tuner-view .tuner-mic-button{display:flex;justify-content:center;align-items:center;gap:7px;min-width:0;max-width:none;width:100%;height:48px;border-radius:15px;padding:0 9px;font-size:13px;letter-spacing:0}
+#manager-tuner-view .tuner-reference-button{display:flex!important;justify-content:center;align-items:center;gap:7px;width:100%;height:48px;border-radius:15px;font-size:17px}
+#tuner-reference-label{font-size:12px;line-height:1;font-weight:800}
+#manager-tuner-view .tuner-reference-button.is-playing{border-color:var(--accent);background:var(--accent-dim)}
+#manager-tuner-view.tuner-tuned-pulse .tuner-verdict[data-kind="tuned"]{animation:v54-tune-in .36s ease-out}
+@keyframes v54-tune-in{0%{transform:scale(.95);opacity:.78}100%{transform:scale(1);opacity:1}}
+@media(max-width:430px){
+ body.manager-home-active.manager-tuner-active #app-home-screen{padding-inline:max(10px,env(safe-area-inset-left));padding-bottom:calc(87px + env(safe-area-inset-bottom));}
+ #manager-tuner-view .tuner-screen{gap:8px}
+ #manager-tuner-view .tuner-instrument-area{--tuner-button-size:52px;--tuner-button-height:49px;height:clamp(270px,36dvh,340px)}
+ #manager-tuner-view .tuner-meter-panel{padding:10px}
+ #manager-tuner-view #tuner-note{font-size:36px}
+ #manager-tuner-view .tuner-readout{min-height:56px}
+}
+@media(max-width:360px){
+ #manager-tuner-view .tuner-instrument-area{--tuner-button-size:48px;--tuner-button-height:46px;grid-template-columns:52px minmax(0,1fr) 52px;height:270px}
+ #manager-tuner-view #tuner-note{font-size:32px}
+ #manager-tuner-view .tuner-mic-button{font-size:12px}
+ #manager-tuner-view #tuner-direction{font-size:9px}
+ #manager-tuner-view .tuner-diagnostic{display:none}
+ #tuner-next-string span{display:none}
+ #tuner-next-string{width:40px}
+}
+@media(max-height:740px) and (max-width:1023px){
+ #manager-tuner-view .tuner-instrument-area{height:264px;min-height:264px}
+ #manager-tuner-view .tuner-meter-scale,#manager-tuner-view .tuner-track-core{height:52px!important;min-height:52px!important}
+ #manager-tuner-view .tuner-readout{min-height:49px}
+}
+@media(min-width:1024px){
+ #manager-tuner-view .tuner-instrument-area{height:min(420px,44vh);min-height:310px;grid-template-columns:80px minmax(0,1fr) 80px;max-width:430px;align-self:center}
+ #manager-tuner-view .tuner-meter-panel{max-width:560px;width:100%;align-self:center}
+ #manager-tuner-view .tuner-session,#manager-tuner-view .tuner-header{max-width:560px;width:100%;align-self:center}
+}
+@media(prefers-reduced-motion:reduce){#manager-tuner-view.tuner-tuned-pulse .tuner-verdict{animation:none}}
+}

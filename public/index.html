@@ -299,39 +299,47 @@
 
       <section class="tuner-meter-panel" aria-label="Leitura de afinação">
         <div class="tuner-meter-topline">
-          <span id="tuner-signal-state">Aguardando corda</span>
-          <span id="tuner-mode-caption" class="tuner-mode-caption">Auto</span>
-          <span class="tuner-meter-live-dot" aria-hidden="true"></span><span id="tuner-quality-label" class="tuner-quality-label">Clareza --%</span><span class="tuner-quality-meter" aria-hidden="true"><i id="tuner-quality-bar"></i></span>
-        </div>
-        <span id="tuner-cents" class="tuner-cents-pill" aria-live="polite">--</span>
-        <div class="tuner-meter-scale" id="tuner-meter-scale">
-          <span class="tuner-pitch-mark tuner-flat-mark" aria-hidden="true">♭</span>
-          <div class="tuner-track-core" id="tuner-track-core"><canvas id="tuner-canvas" aria-label="Estrobosc&#243;pio, r&#233;gua de cents e hist&#243;rico recente"></canvas></div>
-          <span class="tuner-pitch-mark tuner-sharp-mark" aria-hidden="true">♯</span>
+          <span class="tuner-meter-live-dot" aria-hidden="true"></span><span id="tuner-signal-state">Aguardando corda</span>
+          <span id="tuner-mode-caption" class="tuner-mode-caption visually-hidden">Auto</span>
+          <span id="tuner-quality-label" class="tuner-quality-label">Clareza --%</span><span class="tuner-quality-meter" aria-hidden="true"><i id="tuner-quality-bar"></i></span>
         </div>
         <div class="tuner-readout">
-          <div id="tuner-verdict" class="tuner-verdict" role="status" aria-live="polite"><span id="tuner-verdict-symbol">◎</span><strong id="tuner-verdict-text">Toque uma corda</strong></div>
-          <div class="tuner-note-line"><strong id="tuner-note">--</strong><span id="tuner-readout-separator" hidden>·</span><small id="tuner-frequency"></small></div>
-          <div class="tuner-meter-guidance">
-            <strong id="tuner-instruction"></strong>
-            <span id="tuner-direction">Toque uma corda ou ative o microfone</span>
+          <div class="tuner-note-line">
+            <strong id="tuner-note">--</strong><span id="tuner-readout-separator" hidden>·</span><small id="tuner-frequency"></small>
+          </div>
+          <div class="tuner-readout-detail">
+            <span id="tuner-cents" class="tuner-cents-pill" aria-label="Desvio em cents">--</span>
+            <div id="tuner-verdict" class="tuner-verdict" role="status" aria-live="polite"><span id="tuner-verdict-symbol">◎</span><strong id="tuner-verdict-text">Toque uma corda</strong></div>
           </div>
         </div>
-        <div class="tuner-diagnostic" aria-live="off">
-          <span id="tuner-diagnostic-label">Filtrando ruído · aguarde uma corda</span>
-          <span class="tuner-diagnostic-meter" aria-hidden="true"><i id="tuner-diagnostic-level"></i></span>
+        <div class="tuner-meter-scale" id="tuner-meter-scale">
+          <span class="tuner-pitch-mark tuner-flat-mark" aria-hidden="true">♭</span>
+          <div class="tuner-track-core" id="tuner-track-core"><canvas id="tuner-canvas" aria-label="Medidor de cents e histórico de afinação recente"></canvas></div>
+          <span class="tuner-pitch-mark tuner-sharp-mark" aria-hidden="true">♯</span>
+        </div>
+        <div class="tuner-meter-guidance">
+          <strong id="tuner-instruction" class="visually-hidden"></strong>
+          <span id="tuner-direction">Toque uma corda ou ative o microfone</span>
+          <div class="tuner-diagnostic" aria-live="off">
+            <span id="tuner-diagnostic-label">Filtro ativo</span>
+            <span class="tuner-diagnostic-meter" aria-hidden="true"><i id="tuner-diagnostic-level"></i></span>
+          </div>
         </div>
       </section>
 
-      <div class="tuner-session"><span id="tuner-progress" aria-live="polite">0 de 6 cordas conferidas</span><button type="button" id="tuner-reset-checks">Reiniciar</button></div>
+      <div class="tuner-session">
+        <div class="tuner-session-info"><span id="tuner-progress" aria-live="polite">0 de 6 cordas conferidas</span><div class="tuner-progress-dots" aria-hidden="true"><i data-tuner-progress="0"></i><i data-tuner-progress="1"></i><i data-tuner-progress="2"></i><i data-tuner-progress="3"></i><i data-tuner-progress="4"></i><i data-tuner-progress="5"></i></div></div>
+        <button type="button" id="tuner-next-string" aria-label="Selecionar próxima corda a conferir" title="Próxima corda"><svg viewBox="0 0 24 24" class="ui-icon" aria-hidden="true"><path d="m9 5 7 7-7 7M5 12h11"/></svg><span>Próxima</span></button>
+        <button type="button" id="tuner-reset-checks" aria-label="Reiniciar conferência" title="Reiniciar conferência"><svg viewBox="0 0 24 24" class="ui-icon" aria-hidden="true"><path d="M4 9a8 8 0 1 1 1 7M4 4v5h5"/></svg></button>
+      </div>
       <div class="tuner-instrument-area" aria-label="Cordas do violão Morris">
         <div class="tuner-string-list tuner-string-list-left">
-          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="0" aria-label="Selecionar corda E grave, sexta corda"><span>E</span><i aria-hidden="true">✓</i></button><small>6ª</small></div>
-          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="1" aria-label="Selecionar corda A, quinta corda"><span>A</span><i aria-hidden="true">✓</i></button><small>5ª</small></div>
-          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="2" aria-label="Selecionar corda D, quarta corda"><span>D</span><i aria-hidden="true">✓</i></button><small>4ª</small></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="0" aria-label="Selecionar corda E grave, sexta corda"><span>E</span><small>6ª</small><i aria-hidden="true">✓</i></button></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="1" aria-label="Selecionar corda A, quinta corda"><span>A</span><small>5ª</small><i aria-hidden="true">✓</i></button></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="2" aria-label="Selecionar corda D, quarta corda"><span>D</span><small>4ª</small><i aria-hidden="true">✓</i></button></div>
         </div>
-        <div class="tuner-headstock-frame">
-          <svg id="tuner-headstock" class="tuner-headstock" viewBox="0 0 220 410" preserveAspectRatio="xMidYMin meet" role="img" aria-labelledby="tuner-headstock-title tuner-headstock-desc">
+        <div class="tuner-headstock-frame"><div class="tuner-instrument-glow" aria-hidden="true"></div>
+          <svg id="tuner-headstock" class="tuner-headstock" viewBox="0 0 220 330" preserveAspectRatio="xMidYMin meet" role="img" aria-labelledby="tuner-headstock-title tuner-headstock-desc">
             <title id="tuner-headstock-title">Violão Morris de nylon</title>
             <desc id="tuner-headstock-desc">Cabeça vazada vermelha. De cima para baixo, Mi grave, Lá, Ré à esquerda; Sol, Si, Mi agudo à direita.</desc>
             <defs>
@@ -339,11 +347,11 @@
               <linearGradient id="morris-ivory" x2="0" y2="1"><stop stop-color="#fff2ce"/><stop offset=".55" stop-color="#cab58c"/><stop offset="1" stop-color="#8c7458"/></linearGradient>
               <linearGradient id="morris-metal" x2="1" y2="1"><stop stop-color="#e3d7bb"/><stop offset=".5" stop-color="#6f6757"/><stop offset="1" stop-color="#c1ad87"/></linearGradient>
               <linearGradient id="morris-neck" x2="1" y2="0"><stop stop-color="#171719"/><stop offset=".48" stop-color="#353035"/><stop offset="1" stop-color="#171719"/></linearGradient>
-              <mask id="morris-slots"><rect width="220" height="410" fill="white"/><rect x="55" y="67" width="31" height="158" rx="15" fill="black"/><rect x="134" y="67" width="31" height="158" rx="15" fill="black"/></mask>
+              <mask id="morris-slots"><rect width="220" height="330" fill="white"/><rect x="55" y="67" width="31" height="158" rx="15" fill="black"/><rect x="134" y="67" width="31" height="158" rx="15" fill="black"/></mask>
             </defs>
             <path d="M37 36 Q59 29 74 10 Q85 1 110 8 Q135 1 146 10 Q161 29 183 36 L181 220 Q180 237 167 250 L160 266 H60 L53 250 Q40 237 39 220 Z" fill="url(#morris-red)" stroke="#b85b68" stroke-width="1.5" mask="url(#morris-slots)"/>
-            <path d="M60 266H160L169 410H51Z" fill="url(#morris-neck)" stroke="#b5a082" stroke-width="1"/>
-            <path d="M58 300H162M56 333H164M54 365H166M52 396H168" stroke="#c3b7a0" stroke-width="1.8"/>
+            <path d="M60 266H160L164 330H56Z" fill="url(#morris-neck)" stroke="#b5a082" stroke-width="1"/>
+            <path d="M58 294H162M56 322H164" stroke="#c3b7a0" stroke-width="1.8"/>
             <text x="110" y="42" text-anchor="middle" fill="#e9cb91" font-family="system-ui,sans-serif" font-size="17" font-style="italic" font-weight="800">Morris</text>
             <rect x="60" y="257" width="100" height="10" rx="2" fill="url(#morris-ivory)" stroke="#f6e0b4"/>
             <g data-peg="0" class="tuner-tuner"><rect x="55" y="87" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 96 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="96" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="27" cy="96" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
@@ -352,12 +360,12 @@
             <g data-peg="3" class="tuner-tuner"><rect x="134" y="87" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 96 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="96" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="193" cy="96" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
             <g data-peg="4" class="tuner-tuner"><rect x="134" y="142" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 151 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="151" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="193" cy="151" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
             <g data-peg="5" class="tuner-tuner"><rect x="134" y="197" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 206 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="206" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="193" cy="206" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
-            <path class="tuner-string tuner-string-0" data-string-path="0" d="M79 96 L70 261 L60 410" fill="none" stroke="#ddc9a5" stroke-width="2.65" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-1" data-string-path="1" d="M80 151 L86 261 L80 410" fill="none" stroke="#ddc9a5" stroke-width="2.2" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-2" data-string-path="2" d="M81 206 L102 261 L100 410" fill="none" stroke="#ddc9a5" stroke-width="1.8" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-3" data-string-path="3" d="M139 96 L118 261 L120 410" fill="none" stroke="#f5ead9" stroke-width="1.45" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-4" data-string-path="4" d="M149 151 L134 261 L140 410" fill="none" stroke="#f5ead9" stroke-width="1.2" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-5" data-string-path="5" d="M160 206 L150 261 L160 410" fill="none" stroke="#f5ead9" stroke-width="0.95" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-0" data-string-path="0" d="M79 96 L70 261 L60 330" fill="none" stroke="#ddc9a5" stroke-width="2.65" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-1" data-string-path="1" d="M80 151 L86 261 L80 330" fill="none" stroke="#ddc9a5" stroke-width="2.2" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-2" data-string-path="2" d="M81 206 L102 261 L100 330" fill="none" stroke="#ddc9a5" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-3" data-string-path="3" d="M139 96 L118 261 L120 330" fill="none" stroke="#f5ead9" stroke-width="1.45" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-4" data-string-path="4" d="M149 151 L134 261 L140 330" fill="none" stroke="#f5ead9" stroke-width="1.2" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-5" data-string-path="5" d="M160 206 L150 261 L160 330" fill="none" stroke="#f5ead9" stroke-width="0.95" stroke-linecap="round"/>
             <circle class="tuner-string-indicator" data-string-indicator="0" cx="79" cy="96" r="5"/>
             <circle class="tuner-string-indicator" data-string-indicator="1" cx="80" cy="151" r="5"/>
             <circle class="tuner-string-indicator" data-string-indicator="2" cx="81" cy="206" r="5"/>
@@ -367,9 +375,9 @@
           </svg>
         </div>
         <div class="tuner-string-list tuner-string-list-right">
-          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="3" aria-label="Selecionar corda G, terceira corda"><span>G</span><i aria-hidden="true">✓</i></button><small>3ª</small></div>
-          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="4" aria-label="Selecionar corda B, segunda corda"><span>B</span><i aria-hidden="true">✓</i></button><small>2ª</small></div>
-          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="5" aria-label="Selecionar corda E aguda, primeira corda"><span>E</span><i aria-hidden="true">✓</i></button><small>1ª</small></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="3" aria-label="Selecionar corda G, terceira corda"><span>G</span><small>3ª</small><i aria-hidden="true">✓</i></button></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="4" aria-label="Selecionar corda B, segunda corda"><span>B</span><small>2ª</small><i aria-hidden="true">✓</i></button></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="5" aria-label="Selecionar corda E aguda, primeira corda"><span>E</span><small>1ª</small><i aria-hidden="true">✓</i></button></div>
         </div>
       </div>
 
@@ -379,7 +387,7 @@
           <span>Ativar microfone</span>
           <i class="tuner-volume-meter" aria-hidden="true"><b></b><b></b><b></b><b></b></i>
         </button>
-        <button type="button" id="tuner-reference-toggle" class="tuner-reference-button" aria-label="Tocar tom de referência" title="Ouvir a corda de referência">♪</button>
+        <button type="button" id="tuner-reference-toggle" class="tuner-reference-button" aria-label="Tocar tom de referência" title="Ouvir a corda de referência"><span aria-hidden="true">♪</span><strong id="tuner-reference-label">Ouvir E2</strong></button>
       </footer>
       <p class="tuner-status visually-hidden" id="tuner-status" role="status" aria-live="polite">O áudio é analisado localmente e não sai deste aparelho.</p>
     </div>
@@ -562,6 +570,8 @@
     </div>
     <div class="v5-custom-tuner"><button type="button" class="tuner-preset" data-tuner-preset="custom" aria-pressed="false"><span><strong>Personalizada</strong><small id="v5-custom-tuning"></small></span><i aria-hidden="true">✓</i></button><label>6ª → 1ª corda<input id="v5-tuning-input" placeholder="D2 A2 D3 G3 B3 E4" autocomplete="off"></label><button type="button" class="v5-action" id="v5-tuning-save">Salvar afinação</button><p id="v5-tuning-status" role="status"></p></div>
     <label class="tuner-sensitivity-setting" for="tuner-sensitivity"><span><strong>Sensibilidade</strong><small>Est&#250;dio / Instrumento / Palco</small></span><select id="tuner-sensitivity"><option value="studio">Est&#250;dio</option><option value="high" selected>Instrumento</option><option value="stage">Palco</option></select></label>
+    <label class="tuner-sensitivity-setting" for="tuner-tolerance"><span><strong>Precisão da afinação</strong><small>Margem de confirmação em cents</small></span><select id="tuner-tolerance"><option value="3">Precisa ±3</option><option value="5" selected>Normal ±5</option><option value="8">Rápida ±8</option></select></label>
+    <button type="button" class="v5-action" id="tuner-recalibrate">Recalibrar filtro de ruído</button>
     <label class="tuner-a4-setting" for="tuner-a4-range">
       <span><strong>Referência A4</strong><output id="tuner-a4-output">440 Hz</output></span>
       <input id="tuner-a4-range" type="range" min="432" max="446" step="0.1" value="440">

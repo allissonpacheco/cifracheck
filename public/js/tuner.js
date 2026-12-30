@@ -101,7 +101,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     mode: saved.autoEnabled === false ? "manual" : "auto",
     selected: null,
     resumeAutoAfterManual: false,
-    signal: saved.signal === true
+    signal: saved.signal === true,
+    tolerance: [3,5,8].includes(Number(saved.tolerance)) ? Number(saved.tolerance) : 5
   };
   let audioContext = null;
   let analyser = null;
@@ -131,7 +132,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   let pendingStringIndex = null;
   let pendingStringFrames = 0;
   let latestCents = 0;
-  let lastCanvasTime = 0;
+  let lastCanvasTime = 0, lastDiagnosticAt = 0;
   let strobePhase = 0;
   let canvasContext = null;
   let referenceAnimationFrame = 0;
@@ -147,7 +148,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   let watchdogTimer = 0;
   let lastWorkletFrameAt = 0;
   const confirmedStrings = new Set();
-  let lastConfirmedIndex = null, lastConfirmedAt = 0, displayTargetMidi = null;
+  let lastConfirmedIndex = null, lastConfirmedAt = 0, displayTargetMidi = null, lastOutOfTuneIndex = null, outOfTuneFrames = 0;
   const pitchHistory = [];
   const centsHistory = [];
   const referenceSounds = new Set();
@@ -161,17 +162,17 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
 
   function layoutTunerStrings() {
     if (!instrumentArea || !headstock || !stringOptions.length) return;
-    const areaRect = instrumentArea.getBoundingClientRect();
-    const svgRect = headstock.getBoundingClientRect();
-    if (!areaRect.width || !areaRect.height || !svgRect.width || !svgRect.height) return;
-    const scale = Math.min(svgRect.width / 220, svgRect.height / 410);
-    const buttonSize = parseFloat(getComputedStyle(stringButtons[0]).width) || 48;
-    const actualSpacing = 55 * scale;
-    const rowSpacing = Math.max(actualSpacing, buttonSize + 4);
-    const middle = svgRect.top - areaRect.top + 151 * scale;
-    const centers = [middle - rowSpacing, middle, middle + rowSpacing];
-    stringOptions.forEach((option, index) => {
-      option.style.top = (centers[index % 3] - buttonSize / 2) + "px";
+    const svgRect=headstock.getBoundingClientRect();
+    const vb=headstock.viewBox.baseVal;
+    if(!svgRect.width||!svgRect.height||!vb.width||!vb.height)return;
+    const scale=Math.min(svgRect.width/vb.width,svgRect.height/vb.height);
+    const buttonHeight=stringButtons[0].getBoundingClientRect().height||49;
+    const rowSpacing=Math.max(55*scale,buttonHeight+5);
+    stringOptions.forEach((option,index)=>{
+      const listRect=option.parentElement.getBoundingClientRect();
+      const center=svgRect.top-listRect.top+151*scale;
+      const y=center+(index%3-1)*rowSpacing-buttonHeight/2;
+      option.style.top=Math.max(0,y)+"px";
     });
   }
 
@@ -187,7 +188,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
         a4: state.a4,
         sensitivity: state.sensitivity,
         autoEnabled: state.mode === "auto",
-        signal: state.signal
+        signal: state.signal,
+        tolerance: state.tolerance
       }));
     } catch (error) {
       console.warn("Falha salvando as preferências do afinador:", error);
@@ -259,27 +261,30 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
 
   function resizeTunerCanvas() {
     if (!ui.canvas) return; const rect = ui.canvas.getBoundingClientRect(); const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)); if (!rect.width || !rect.height) return;
+    lastCanvasTime=0;
     const width = Math.round(rect.width * dpr), height = Math.round(rect.height * dpr); if (ui.canvas.width !== width || ui.canvas.height !== height) { ui.canvas.width = width; ui.canvas.height = height; } canvasContext = ui.canvas.getContext("2d", { alpha: true }); canvasContext.setTransform(dpr, 0, 0, dpr, 0, 0); drawTunerCanvas(performance.now());
   }
   function drawTunerCanvas(now) {
     if (!canvasContext || !ui.canvas) return;
+    if(now-lastCanvasTime<26)return;lastCanvasTime=now;
     const rect=ui.canvas.getBoundingClientRect(), w=rect.width,h=rect.height;
     if(!w||!h)return;
     const c=canvasContext,paper=document.body.classList.contains("theme-paper"),plotH=h-17;
     c.clearRect(0,0,w,h);c.lineWidth=1;
     const haveReading=centsHistory.some(point=>now-point.time<700);
     const inTune=ui.verdict?.dataset.kind==="tuned";
-    const color=inTune?"#34d399":paper?"#7552bc":"#bd9bfa";
+    const kind=ui.verdict?.dataset.kind;
+    const color=inTune?"#34d399":kind==="flat"||kind==="sharp"?"#f9bc65":paper?"#7552bc":"#bd9bfa";
     c.strokeStyle=paper?"rgba(45,42,55,.12)":"rgba(222,205,253,.09)";
     for(let i=0;i<=10;i++){let x=w*i/10;c.beginPath();c.moveTo(x,0);c.lineTo(x,plotH);c.stroke()}
     for(let i=0;i<=5;i++){let y=plotH*i/5;c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke()}
-    c.fillStyle=inTune?"rgba(52,211,153,.09)":"rgba(189,155,250,.08)";c.fillRect(w*.45,0,w*.10,plotH);
+    c.fillStyle=inTune?"rgba(52,211,153,.09)":"rgba(189,155,250,.08)";c.fillRect(w*(.5-state.tolerance/100),0,w*state.tolerance/50,plotH);
     c.strokeStyle=color;c.lineWidth=1.6;c.beginPath();c.moveTo(w/2,0);c.lineTo(w/2,plotH);c.stroke();
     const visible=centsHistory.filter(point=>now-point.time<=2300);
     const xFor=value=>w*(Math.max(-50,Math.min(50,value))+50)/100;
     c.lineCap="round";c.lineJoin="round";c.strokeStyle=color;c.lineWidth=1.7;
     if(visible.length>1){c.beginPath();visible.forEach((point,i)=>{let x=xFor(point.cents),y=4+(1-(now-point.time)/2300)*(plotH-8);if(i)c.lineTo(x,y);else c.moveTo(x,y)});c.stroke()}
-    if(haveReading){const x=xFor(latestCents);c.beginPath();c.arc(x,plotH-5,4.5,0,Math.PI*2);c.fillStyle=color;c.fill();c.strokeStyle=paper?"#fff":"#17171f";c.stroke();}
+    if(haveReading){const x=xFor(latestCents);c.save();c.globalAlpha=.78;c.strokeStyle=color;c.lineWidth=2.2;c.beginPath();c.moveTo(x,2);c.lineTo(x,plotH-3);c.stroke();c.restore();c.beginPath();c.arc(x,plotH-6,5,0,Math.PI*2);c.fillStyle=color;c.fill();c.strokeStyle=paper?"#fff":"#17171f";c.stroke();}
     c.font="10px system-ui,sans-serif";c.textBaseline="top";c.fillStyle=paper?"#555065":"#aaa4b6";
     for(const cent of [-50,-25,0,25,50]){c.textAlign=cent===-50?"left":cent===50?"right":"center";c.fillText(cent>0?"+"+cent:String(cent),w*(cent+50)/100,plotH+4)}
   }
@@ -289,19 +294,30 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   function sensitivitySettings() { return state.sensitivity === "studio" ? { minRms: .0012, clarity: .82, gate: 2.6, frames: 3 } : state.sensitivity === "stage" ? { minRms: .006, clarity: .91, gate: 4.0, frames: 5 } : { minRms: .0028, clarity: .87, gate: 3.2, frames: 4 }; }
   function updateFilterTargets() { if (filters.length < 2) return; filters[0].frequency.value = 55; filters[1].frequency.value = 1400; }
   function updateModeCaption() {
+    const toggleLabel=ui.autoToggle.querySelector("span");if(toggleLabel)toggleLabel.textContent=state.mode==="manual"?"Manual":"Auto";
     if (!ui.modeCaption) return;
     if (state.mode !== "manual") { ui.modeCaption.textContent = "Auto"; return; }
     if (state.selected === null) { ui.modeCaption.textContent = "Manual \u00b7 selecione a corda"; return; }
     ui.modeCaption.textContent = "Manual \u00b7 " + noteForMidi(presetMidi(state.selected)) + " (" + (6 - state.selected) + "ª)";
   }
-  function updateDiagnostic() {
-    if (ui.diagnostic) ui.diagnostic.textContent = signalRms>0 ? "Corda reconhecida · nível " + Math.round(Math.min(100,signalRms*2300))+"%" : "Filtrando ruído · aguarde uma corda";
-    if (ui.diagnosticLevel) ui.diagnosticLevel.style.width = Math.min(100, Math.max(0, signalRms * 2300)) + "%";
+  function updateDiagnostic(force=false) {
+    const now=performance.now();if(!force&&now-lastDiagnosticAt<100)return;lastDiagnosticAt=now;
+    const value=Math.round(Math.min(100,Math.max(0,signalRms*2300)));
+    if(ui.diagnostic){const label=!stream?"Filtro":signalRms>0?"Sinal "+value+"%":"Ruído filtrado";if(ui.diagnostic.textContent!==label)ui.diagnostic.textContent=label;}
+    if(ui.diagnosticLevel)ui.diagnosticLevel.style.width=value+"%";
+  }
+  function updateReferenceLabel(active=false,index=state.selected??detectedStringIndex??[0,1,2,3,4,5].find(i=>!confirmedStrings.has(i))??0){
+    if(!ui.referenceToggle)return;
+    const label=document.getElementById("tuner-reference-label");
+    const text=active?"Parar":"Ouvir "+noteForMidi(presetMidi(index));if(label&&label.textContent!==text)label.textContent=text;
+    ui.referenceToggle.classList.toggle("is-playing",active);
+    const aria=active?"Parar referência":"Ouvir referência "+noteForMidi(presetMidi(index));if(ui.referenceToggle.getAttribute("aria-label")!==aria)ui.referenceToggle.setAttribute("aria-label",aria);
+    if(ui.referenceToggle.getAttribute("aria-pressed")!==String(active))ui.referenceToggle.setAttribute("aria-pressed",String(active));
   }
 
   function updatePresetLabel() {
     const name = PRESETS[state.preset].label;
-    ui.tuningLabel.textContent = "Violão 6 cordas · " + name;
+    ui.tuningLabel.textContent = name + " · " + state.a4.toFixed(0) + " Hz";
     const customLabel=document.getElementById("v5-custom-tuning");
     if(customLabel)customLabel.textContent=PRESETS.custom.midi.map(noteForMidi).join(" · ");
     document.querySelectorAll("[data-tuner-preset]").forEach(button => {
@@ -330,20 +346,24 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     stringButtons.forEach(b=>{const checked=confirmedStrings.has(Number(b.dataset.tunerString));b.classList.toggle("was-tuned",checked);b.setAttribute("aria-label",b.getAttribute("aria-label").replace(/, conferida$/,"")+(checked?", conferida":""));});
     if(ui.progress)ui.progress.textContent=confirmedStrings.size===6?"✓ Todas as 6 cordas conferidas":confirmedStrings.size+" de 6 cordas conferidas";
     ui.progress?.classList.toggle("all-tuned",confirmedStrings.size===6);
+    root.querySelectorAll("[data-tuner-progress]").forEach(dot=>dot.classList.toggle("checked",confirmedStrings.has(Number(dot.dataset.tunerProgress))));
+    const next=document.getElementById("tuner-next-string");if(next)next.disabled=state.preset==="chromatic"||confirmedStrings.size===6;
+    if(!referenceSounds.size)updateReferenceLabel();
+
   }
   function clearChecks(){
     confirmedStrings.clear();lastConfirmedIndex=null;lastConfirmedAt=0;refreshChecks();
   }
   function resetReading(message) {
-    displayTargetMidi=null;inTuneSince=0;candidatePitch=0;candidateFrames=0;candidateSince=0;
+    displayTargetMidi=null;inTuneSince=0;candidatePitch=0;candidateFrames=0;candidateSince=0;lastOutOfTuneIndex=null;outOfTuneFrames=0;
     verdict("idle",stream?"Toque uma corda":"Ative o microfone","◎");
 
     ui.note.textContent = "--";
     ui.separator.hidden = true;
-    ui.frequency.textContent = "";
+    ui.frequency.textContent = state.mode==="manual"&&state.selected!==null?"Alvo "+noteForMidi(presetMidi(state.selected)):"";
     ui.cents.textContent = "--";
     ui.instruction.textContent = "";
-    ui.direction.textContent = message || "Toque uma corda ou ative o microfone";
+    ui.direction.textContent = message || (state.mode==="manual" && state.selected!==null ? "Toque a "+(6-state.selected)+"ª corda" : "Toque uma corda isolada");
     ui.signalState.textContent = stream ? "Microfone ativo" : "Aguardando corda";
     ui.meter.dataset.tunerState = "idle";
     latestCents = 0;
@@ -412,8 +432,9 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   }
 
   function selectMode(mode) {
+    const previous=state.selected??detectedStringIndex;
     state.mode = mode === "manual" ? "manual" : "auto";
-    state.selected = null;
+    state.selected = state.mode==="manual" ? (previous??[0,1,2,3,4,5].find(i=>!confirmedStrings.has(i))??0) : null;
     updateModeCaption();
     updateFilterTargets();
     state.resumeAutoAfterManual = false;
@@ -427,7 +448,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     if (!Object.prototype.hasOwnProperty.call(PRESETS, presetName)) return;
     clearChecks();
     state.preset = presetName;
-    state.selected = null;
+    if(presetName==="chromatic"){state.mode="auto";ui.autoToggle.classList.add("active");ui.autoToggle.setAttribute("aria-checked","true");state.selected=null;}
+    else state.selected=state.mode==="manual"?state.selected??0:null;
     updateModeCaption();
     updateFilterTargets();
     state.resumeAutoAfterManual = false;
@@ -470,8 +492,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     referenceSounds.clear();
     referenceMuteUntil=performance.now()+150;
     if (ui.referenceToggle) {
-      ui.referenceToggle.textContent = "♪";
-      ui.referenceToggle.setAttribute("aria-label", "Tocar tom de referência");
+      updateReferenceLabel(false);
     }
   }
 
@@ -509,8 +530,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       referenceSounds.add(sound);
       if (!stream && !referenceAnimationFrame) referenceAnimationFrame = requestAnimationFrame(animateReferenceVibration);
       if (ui.referenceToggle && !ui.referenceToggle.hidden) {
-        ui.referenceToggle.textContent = "■";
-        ui.referenceToggle.setAttribute("aria-label", "Silenciar tom de referência");
+        updateReferenceLabel(true,index);
       }
       source.addEventListener("ended", () => {
           sound.ended++;
@@ -522,8 +542,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
             });
             referenceSounds.delete(sound);
             if (!referenceSounds.size && ui.referenceToggle) {
-              ui.referenceToggle.textContent = "♪";
-              ui.referenceToggle.setAttribute("aria-label", "Tocar tom de referência");
+              updateReferenceLabel(false);
             }
           }
         }, { once: true });
@@ -533,8 +552,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
           try { node.disconnect(); } catch (_) { /* Natural end cleanup. */ }
         });
         if (!referenceSounds.size && ui.referenceToggle) {
-          ui.referenceToggle.textContent = "♪";
-          ui.referenceToggle.setAttribute("aria-label", "Tocar tom de referência");
+          updateReferenceLabel(false);
         }
       }, 3100);
       showTarget(index);
@@ -553,32 +571,15 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     referenceAnimationFrame = requestAnimationFrame(animateReferenceVibration);
   }
 
-  function selectString(index) {
-    if (state.selected === index) {
-      state.selected = null;
-      updateFilterTargets();
-      const resumeAuto = state.resumeAutoAfterManual;
-      state.resumeAutoAfterManual = false;
-      state.mode = resumeAuto ? "auto" : "manual";
-      updateModeCaption();
-      ui.autoToggle.classList.toggle("active", state.mode === "auto");
-      ui.autoToggle.setAttribute("aria-checked", String(state.mode === "auto"));
-      stopReferenceSounds();
-      resetReading(state.mode === "auto" ? "Toque uma corda ou ative o microfone" : "Toque uma corda ou ative Auto");
-      savePreferences();
-      return;
-    }
-    if (state.mode === "auto") state.resumeAutoAfterManual = true;
-    state.mode = "manual";
-    state.selected = index;
-    stopReferenceSounds();resetReading("Toque a corda selecionada");
-    updateModeCaption();
-    updateFilterTargets();
-    ui.autoToggle.classList.remove("active");
-    ui.autoToggle.setAttribute("aria-checked", "false");
-    markSelectedString(false);
+  function selectString(index,playIfMuted=true) {
+    if(!Number.isInteger(index)||index<0||index>5)return;
+    state.mode="manual";state.selected=index;
+    stopReferenceSounds();resetReading("Toque a "+(6-index)+"ª corda");
+    updateModeCaption();updateFilterTargets();
+    ui.autoToggle.classList.remove("active");ui.autoToggle.setAttribute("aria-checked","false");
+    markSelectedString(false);updateReferenceLabel(false,index);
     savePreferences();
-    if(stream){verdict("idle","Toque a "+(6-index)+"ª corda","◎");ui.direction.textContent="Alvo: "+noteForMidi(presetMidi(index));}
+    if(stream||!playIfMuted){verdict("idle","Toque a "+(6-index)+"ª corda","◎");ui.direction.textContent="Alvo: "+noteForMidi(presetMidi(index));}
     else{showTarget(index,"Som do violão de nylon");playReference(index);}
   }
 
@@ -587,6 +588,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   function tunedPulse() {
     if (pulseTimer) window.clearTimeout(pulseTimer);
     root.classList.add("tuner-tuned-pulse");
+    if(state.signal&&navigator.vibrate)try{navigator.vibrate(35)}catch(_){}
     pulseTimer = window.setTimeout(() => {
       pulseTimer = 0;
       root.classList.remove("tuner-tuned-pulse");
@@ -615,25 +617,37 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
 
   function updatePitchDisplay(frequency, now, confidence) {
     let targetMidi, stringIndex, note, rawCents;
-    if (state.mode === "manual" && state.selected === null) return;
-    if (state.mode === "manual") { targetMidi = presetMidi(state.selected); stringIndex = state.selected; note = { note: noteForMidi(targetMidi) }; rawCents = 1200 * Math.log2(frequency / frequencyForMidi(targetMidi)); }
-    else if (state.preset === "chromatic") { note = noteForFrequency(frequency); targetMidi = note.midi; rawCents = note.cents; const candidate = nearestStringIndex(frequency); if (detectedStringIndex === null) { if (pendingStringIndex === candidate) pendingStringFrames++; else { pendingStringIndex = candidate; pendingStringFrames = 1; } if (pendingStringFrames >= 3) detectedStringIndex = candidate; } else if (candidate !== detectedStringIndex) { if (pendingStringIndex === candidate) pendingStringFrames++; else { pendingStringIndex = candidate; pendingStringFrames = 1; } if (pendingStringFrames >= 3) detectedStringIndex = candidate; } else { pendingStringFrames = 0; pendingStringIndex = null; } stringIndex = detectedStringIndex === null ? candidate : detectedStringIndex; }
-    else { let closest = null; PRESETS[state.preset].midi.forEach((midi,index) => { const delta = 1200 * Math.log2(frequency / frequencyForMidi(midi)); if (!closest || Math.abs(delta) < Math.abs(closest.cents)) closest = { midi,index,cents:delta }; }); const candidate = closest.index; if (detectedStringIndex === null) { if (pendingStringIndex === candidate) pendingStringFrames++; else { pendingStringIndex = candidate; pendingStringFrames = 1; } if (pendingStringFrames >= 3) detectedStringIndex = candidate; } else if (candidate !== detectedStringIndex) { if (pendingStringIndex === candidate) pendingStringFrames++; else { pendingStringIndex = candidate; pendingStringFrames = 1; } if (pendingStringFrames >= 3) detectedStringIndex = candidate; } else { pendingStringFrames = 0; pendingStringIndex = null; } stringIndex = detectedStringIndex === null ? candidate : detectedStringIndex; targetMidi = PRESETS[state.preset].midi[stringIndex]; note = { note: noteForMidi(targetMidi) }; rawCents = 1200 * Math.log2(frequency / frequencyForMidi(targetMidi)); }
-    if (state.mode === "auto" && detectedStringIndex === null) return;
+    if(state.mode==="manual"&&state.selected===null)return;
+    if(state.mode==="manual"){
+      stringIndex=state.selected;targetMidi=presetMidi(stringIndex);note={note:noteForMidi(targetMidi)};
+      rawCents=1200*Math.log2(frequency/frequencyForMidi(targetMidi));
+    }else if(state.preset==="chromatic"){
+      note=noteForFrequency(frequency);targetMidi=note.midi;rawCents=note.cents;stringIndex=nearestStringIndex(frequency);
+      detectedStringIndex=stringIndex;
+    }else{
+      // A stable candidate has already passed the pitch gate: never give advice using the previous string.
+      stringIndex=nearestStringIndex(frequency);detectedStringIndex=stringIndex;targetMidi=presetMidi(stringIndex);
+      note={note:noteForMidi(targetMidi)};rawCents=1200*Math.log2(frequency/frequencyForMidi(targetMidi));
+    }
+    if(!referenceSounds.size)updateReferenceLabel(false,stringIndex);
     if(displayTargetMidi!==targetMidi){displayTargetMidi=targetMidi;oneEuro={value:rawCents,derivative:0,time:0};inTuneSince=0;tunedSignaled=false;centsHistory.length=0;}
     const cents = updateOneEuro(rawCents, now); latestCents = Math.abs(cents) < .03 ? 0 : cents; frequency = frequencyForMidi(targetMidi) * Math.pow(2, cents / 1200);
     const observed = noteForFrequency(frequency), correctOctave = Math.floor(observed.midi / 12) === Math.floor(targetMidi / 12);
     if (state.preset !== "chromatic" && !correctOctave && Math.abs(cents) > 70) { inTuneSince = 0; tunedSignaled = false; ui.note.textContent = observed.note; ui.separator.hidden = false; ui.frequency.textContent = frequency.toFixed(1) + " Hz"; ui.cents.textContent = "--"; verdict("near","Confira a oitava","!");ui.instruction.textContent = "Confira a oitava"; ui.direction.textContent = "Harm\u00f4nico detectado; toque a corda solta"; ui.signalState.textContent = "SINAL DE HARM\u00d4NICO"; ui.meter.dataset.tunerState = "harmonic"; markDetectedString(null,false); drawTunerCanvas(now); return; }
-    const tunedNow = Math.abs(cents) <= 5 && Math.abs(rawCents)<=5;
+    const tunedNow = Math.abs(cents) <= state.tolerance && Math.abs(rawCents)<=state.tolerance;
     if (tunedNow) { if (!inTuneSince) inTuneSince = now; } else { inTuneSince = 0; tunedSignaled = false; }
     const stable = tunedNow && now - inTuneSince >= 220;
-    if(state.preset!=="chromatic" && stable) {confirmedStrings.add(stringIndex);lastConfirmedIndex=stringIndex;lastConfirmedAt=now;refreshChecks();}
-    if(state.preset!=="chromatic" && Math.abs(rawCents)>9 && Math.abs(cents)>9 && confirmedStrings.has(stringIndex)){confirmedStrings.delete(stringIndex);refreshChecks();}
-    if (stable && !tunedSignaled) { tunedSignaled = true; tunedPulse(); }
+    const newlyConfirmed=stable&&!confirmedStrings.has(stringIndex);
+    if((state.preset!=="chromatic"||state.mode==="manual")&&stable) {const added=!confirmedStrings.has(stringIndex);confirmedStrings.add(stringIndex);lastConfirmedIndex=stringIndex;lastConfirmedAt=now;if(added)refreshChecks();}
+    if(confirmedStrings.has(stringIndex)&&Math.abs(rawCents)>state.tolerance+4&&Math.abs(cents)>state.tolerance+4){
+      if(lastOutOfTuneIndex!==stringIndex){lastOutOfTuneIndex=stringIndex;outOfTuneFrames=0;}
+      if(++outOfTuneFrames>=3){confirmedStrings.delete(stringIndex);refreshChecks();}
+    }else{lastOutOfTuneIndex=null;outOfTuneFrames=0;}
+    if (stable && !tunedSignaled) { tunedSignaled = true; if(newlyConfirmed||state.preset==="chromatic")tunedPulse(); }
     let tunerState, instruction; if (cents <= -35) { tunerState = "flat-strong"; instruction = "Aperte bem a corda \u2191"; } else if (cents <= -10) { tunerState = "flat"; instruction = "Aperte um pouco \u2191"; } else if (cents < -3.5) { tunerState = "flat-near"; instruction = "Quase l\u00e1, suba de leve \u2191"; } else if (cents <= 3.5) { tunerState = "in-tune"; instruction = "Afinada! \u2713"; } else if (cents <= 12) { tunerState = "sharp-near"; instruction = "Quase l\u00e1, solte de leve \u2193"; } else if (cents <= 35) { tunerState = "sharp"; instruction = "Solte a corda \u2193"; } else if (cents <= 70) { tunerState = "sharp-strong"; instruction = "Solte bem a corda \u2193"; } else if (correctOctave && confidence >= .86) { tunerState = "sharp-danger"; instruction = "Afrouxe a corda agora sen\u00e3o pode quebrar! \u26a0"; } else { tunerState = "sharp-strong"; instruction = "Solte bem a corda \u2193"; }
-    ui.note.textContent = note.note; ui.separator.hidden = false; ui.frequency.textContent = frequency.toFixed(1) + " Hz"; ui.cents.textContent = (cents > 0 ? "+" : "") + cents.toFixed(1) + " c"; ui.instruction.textContent = stable?"Afinação confirmada (±5 cents)":tunedNow?"Segure a nota por um instante":instruction;
-    ui.direction.textContent = state.mode === "manual" ? "Corda " + (6-state.selected) + " \u00b7 ajuste at\u00e9 o centro" : state.preset === "chromatic" ? "Crom\u00e1tico \u00b7 corda mais pr\u00f3xima: " + (6-stringIndex) + "\u00aa" : "Corda " + (6-stringIndex) + " \u00b7 " + (cents < 0 ? "grave" : cents > 0 ? "aguda" : "no tom");
-    if(stable)verdict("tuned",state.preset==="chromatic"?"AFINADA!":(6-stringIndex)+"ª CORDA AFINADA!","✓");
+    ui.note.textContent = note.note; ui.separator.hidden = false; ui.frequency.textContent = frequency.toFixed(1) + " Hz"; ui.cents.textContent = (cents > 0 ? "+" : "") + cents.toFixed(1) + " c"; ui.instruction.textContent = stable?"Afinação confirmada (±"+state.tolerance+" cents)":tunedNow?"Segure a nota por um instante":instruction;
+    ui.direction.textContent=stable?"No tom · margem ±"+state.tolerance+" cents":tunedNow?"Mantenha a nota estável":(state.mode==="auto"&&state.preset==="chromatic"?"Cromático":"Corda "+(6-stringIndex)+"ª")+" · "+(rawCents<0?"grave demais":"aguda demais");
+    if(stable)verdict("tuned",state.preset==="chromatic"&&state.mode==="auto"?"AFINADA!":(6-stringIndex)+"ª CORDA AFINADA!","✓");
     else if(tunedNow)verdict("near","No centro · mantenha a nota","◎");
     else if(rawCents<0)verdict("flat","APERTE a corda","↑");
     else verdict("sharp","AFROUXE a corda","↓");
@@ -645,13 +659,14 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     let sum=0;for(const x of frame)sum+=x*x;
     const rms=Math.sqrt(sum/frame.length), settings=sensitivitySettings();
     const reject=(message)=>{
-      candidatePitch=0;candidateFrames=0;candidateSince=0;signalRms=0;updateDiagnostic();
+      candidatePitch=0;candidateFrames=0;candidateSince=0;inTuneSince=0;tunedSignaled=false;lastOutOfTuneIndex=null;outOfTuneFrames=0;signalRms=0;updateDiagnostic();
       if(lastConfirmedIndex!==null && now-lastConfirmedAt<1800 && ui.verdict?.dataset.kind==="tuned")return;
       if(now-lastPitchAt>450 && ui.note.textContent!=="--")resetReading(message||"Toque uma corda isolada");
     };
     if(referenceSounds.size||now<referenceMuteUntil){signalRms=0;updateDiagnostic();return;}
     if(!noiseCalibrationStarted)noiseCalibrationStarted=now;
-    if(now-noiseCalibrationStarted<450){noiseSamples.push(rms);const sorted=noiseSamples.slice().sort((a,b)=>a-b);noiseFloor=Math.max(.00015,Math.min(.035,sorted[Math.floor((sorted.length-1)*.22)]));reject("Calibrando o ruído do ambiente");return;}
+    if(now-noiseCalibrationStarted<450){ui.signalState.textContent="Calibrando filtro";noiseSamples.push(rms);const sorted=noiseSamples.slice().sort((a,b)=>a-b);noiseFloor=Math.max(.00015,Math.min(.035,sorted[Math.floor((sorted.length-1)*.22)]));reject("Calibrando o ruído do ambiente");return;}
+    if(ui.signalState.textContent==="Calibrando filtro")ui.signalState.textContent="Aguardando corda";
     const gate=Math.max(settings.minRms,noiseFloor*settings.gate);
     if(rms<gate){
       noiseFloor=Math.max(.00015,Math.min(.035,noiseFloor*.99+rms*.01));
@@ -671,7 +686,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       if(index===null||Math.abs(1200*Math.log2(reading.frequency/frequencyForMidi(presetMidi(index))))>280){reject("Toque a corda solta");return;}
     }
     const drift=candidatePitch?Math.abs(1200*Math.log2(reading.frequency/candidatePitch)):Infinity;
-    if(drift>16){if(now-lastPitchAt>450&&ui.note.textContent!=="--"&&!(ui.verdict?.dataset.kind==="tuned"&&now-lastConfirmedAt<1800))resetReading("Sinal instável · toque uma corda isolada");candidatePitch=reading.frequency;candidateFrames=1;candidateSince=now;signalRms=0;updateDiagnostic();return;}
+    if(drift>16){inTuneSince=0;tunedSignaled=false;lastOutOfTuneIndex=null;outOfTuneFrames=0;if(now-lastPitchAt>450&&ui.note.textContent!=="--"&&!(ui.verdict?.dataset.kind==="tuned"&&now-lastConfirmedAt<1800))resetReading("Sinal instável · toque uma corda isolada");candidatePitch=reading.frequency;candidateFrames=1;candidateSince=now;signalRms=0;updateDiagnostic();return;}
     candidatePitch=(candidatePitch+reading.frequency)/2;candidateFrames++;
     if(candidateFrames<settings.frames||now-candidateSince<75){signalRms=0;updateDiagnostic();return;}
     lastPitchAt=now;signalRms=rms;smoothedFrequency=reading.frequency;updateDiagnostic();
@@ -1023,6 +1038,11 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !ui.sheet.classList.contains("hidden")) closeTuningSheet();
   });
+  const toleranceSelect=document.getElementById("tuner-tolerance");toleranceSelect.value=String(state.tolerance);
+  toleranceSelect.addEventListener("change",()=>{state.tolerance=Number(toleranceSelect.value);clearChecks();resetReading("Precisão atualizada");savePreferences();});
+  document.getElementById("tuner-recalibrate")?.addEventListener("click",()=>{noiseCalibrationStarted=0;noiseFloor=.001;noiseSamples=[];previousRms=0;resetReading("Filtro recalibrado. Aguarde um instante sem tocar.");closeTuningSheet();if(stream)ui.signalState.textContent="Calibrando filtro";});
+  document.getElementById("tuner-next-string")?.addEventListener("click",()=>{const start=(state.selected??detectedStringIndex??-1)+1;const next=Array.from({length:6},(_,i)=>(start+i)%6).find(i=>!confirmedStrings.has(i));if(next!==undefined)selectString(next,false);});
+  pegs.forEach(peg=>peg.addEventListener("click",()=>selectString(Number(peg.dataset.peg))));
   ui.sensitivity.addEventListener("change", () => { state.sensitivity = ui.sensitivity.value; savePreferences(); resetReading("Sensibilidade atualizada"); });
   ui.a4Range.addEventListener("input", () => {
     clearChecks();
@@ -1042,7 +1062,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   document.getElementById("tuner-reset-checks")?.addEventListener("click",()=>{clearChecks();resetReading("Conferência reiniciada");});
   ui.referenceToggle.addEventListener("click", () => {
     if (referenceSounds.size) stopReferenceSounds();
-    else playReference(state.selected ?? detectedStringIndex ?? 0);
+    else playReference(state.selected??detectedStringIndex??[0,1,2,3,4,5].find(i=>!confirmedStrings.has(i))??0);
   });
   if (ui.micToggle.dataset.listenerBound !== "true") {
     ui.micToggle.addEventListener("click", () => {
