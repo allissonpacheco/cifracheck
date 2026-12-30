@@ -15,6 +15,7 @@
   const COMMON_TAGS = ["Entrada", "Comunhão", "Adoração", "Louvor", "Oferta", "Final"];
   const HOME_LAST_KEY = "cifracheck-last-played";
   const DB = { handle: null, available: false, opening: null };
+  let storageReadFailed=false, initialReadComplete=false;
   let playlists = DEFAULT_PLAYLISTS.map(list => ({ ...list, songIds: list.songIds.slice() }));
   let deletedPlaylistIds = [];
   let playbackContext = null;
@@ -85,19 +86,21 @@
         return;
       }
       const request = indexedDB.open(DB_NAME, DB_VERSION);
+      let expired=false;const deadline=setTimeout(()=>{expired=true;reject(new Error("Tempo limite abrindo armazenamento local."));},4500);
       request.onupgradeneeded = () => {
         const database = request.result;
         if (!database.objectStoreNames.contains("kv")) database.createObjectStore("kv", { keyPath: "key" });
         if (!database.objectStoreNames.contains("audio")) database.createObjectStore("audio", { keyPath: "songId" });
       };
       request.onsuccess = () => {
+        clearTimeout(deadline);if(expired){request.result.close();return;}
         DB.handle = request.result;
         DB.available = true;
         DB.handle.onversionchange = () => DB.handle.close();
         resolve(DB.handle);
       };
-      request.onerror = () => reject(request.error || new Error("Não foi possível abrir o banco local."));
-      request.onblocked = () => reject(new Error("O banco local está bloqueado por outra aba aberta."));
+      request.onerror = () => {clearTimeout(deadline);reject(request.error || new Error("Não foi possível abrir o banco local."))};
+      request.onblocked = () => {clearTimeout(deadline);expired=true;reject(new Error("O banco local está bloqueado por outra aba aberta."))};
     }).catch(error => {
       DB.available = false;
       console.error("Falha abrindo IndexedDB:", error);
@@ -110,6 +113,7 @@
     const database = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction(storeName, operation === "get" || operation === "getAll" ? "readonly" : "readwrite");
+      const timeout=setTimeout(()=>{try{transaction.abort()}catch(_){}reject(new Error("Tempo limite no armazenamento local."));},4500);
       const store = transaction.objectStore(storeName);
       const request = operation === "get" ? store.get(value)
         : operation === "getAll" ? store.getAll()
@@ -117,10 +121,10 @@
             : store.put(value);
       let result;
       request.onsuccess = () => { result = request.result; };
-      transaction.oncomplete = () => resolve(result);
-      request.onerror = () => reject(request.error || new Error("Falha no armazenamento local."));
-      transaction.onerror = () => reject(transaction.error || new Error("Falha na transação local."));
-      transaction.onabort = () => reject(transaction.error || new Error("Transação local cancelada."));
+      transaction.oncomplete = () => {clearTimeout(timeout);resolve(result)};
+      request.onerror = () => {clearTimeout(timeout);reject(request.error || new Error("Falha no armazenamento local."))};
+      transaction.onerror = () => {clearTimeout(timeout);reject(transaction.error || new Error("Falha na transação local."))};
+      transaction.onabort = () => {clearTimeout(timeout);reject(transaction.error || new Error("Transação local cancelada."))};
     });
   }
 
@@ -129,6 +133,7 @@
       const record = await dbRequest("kv", "get", key);
       return record ? record.value : null;
     } catch (error) {
+      if(!initialReadComplete)storageReadFailed=true;
       console.warn("Falha lendo IndexedDB:", error);
       const fallback = localStorage.getItem("caderno-manager-" + key);
       return fallback ? JSON.parse(fallback) : null;
@@ -136,6 +141,7 @@
   }
 
   async function putValue(key, value) {
+    if(initialReadComplete&&window.__CIFRA_STARTUP_SAFE__===false)throw Error("Reabra com internet antes de alterar os dados locais.");
     try {
       await dbRequest("kv", "put", { key, value });
     } catch (error) {
@@ -203,7 +209,7 @@
   }
 
   function scheduleCloudSync() {
-    if (applyingRemote || !navigator.onLine || !authSession || !syncConfig.url || !syncConfig.anonKey) return;
+    if (window.__CIFRA_STARTUP_SAFE__===false || applyingRemote || !navigator.onLine || !authSession || !syncConfig.url || !syncConfig.anonKey) return;
     clearTimeout(cloudTimer);
     cloudTimer = setTimeout(() => syncNow().catch(error => {
       console.error("Sincronização automática falhou:", error);
@@ -212,6 +218,7 @@
   }
 
   function persist() {
+    if(window.__CIFRA_STARTUP_SAFE__===false)return;
     const shouldSync = !suppressNextPersistSync;
     suppressNextPersistSync = false;
     clearTimeout(saveTimer);
@@ -1413,6 +1420,7 @@
   }
 
   async function syncNow() {
+    if(window.__CIFRA_STARTUP_SAFE__===false){setSyncStatus("Reabra o Cifra Check com internet antes de sincronizar.",true);return;}
     if (syncing) return;
     if (!navigator.onLine) {
       setSyncStatus("Offline. As alterações permanecem salvas neste aparelho.");
@@ -1910,13 +1918,10 @@
 
   async function initializeManager() {
     document.body.classList.add("manager-home-active");
+    let storageReady=false;
     try {
       await openDatabase();
-      const storedSnapshot = await getValue("snapshot");
-      const storedPlaylists = await getValue("playlists");
-      const storedConfig = await getValue("sync-config");
-      const storedSession = await getValue("session");
-      const storedDeleted = await getValue("deleted-playlists");
+      const [storedSnapshot,storedPlaylists,storedConfig,storedSession,storedDeleted]=await Promise.all(["snapshot","playlists","sync-config","session","deleted-playlists"].map(getValue));
       if (storedSnapshot && Array.isArray(storedSnapshot.songs)) {
         state = {
           ...state,
@@ -1933,12 +1938,15 @@
       if (Array.isArray(storedDeleted)) deletedPlaylistIds = storedDeleted;
       if (storedConfig) syncConfig = storedConfig;
       if (storedSession) authSession = storedSession;
-      await migrateDefaultPlaylistMembership();
+      if(window.__CIFRA_CATALOG_READY__&&!storageReadFailed)await migrateDefaultPlaylistMembership();
+      storageReady=true;
       setLocalStatus("Disponível offline neste aparelho.");
     } catch (error) {
       setLocalStatus("Disponível offline neste navegador; algumas funções podem ser limitadas.");
       console.error("Inicialização offline limitada:", error);
     }
+    window.__CIFRA_STARTUP_SAFE__=storageReady && !storageReadFailed && Boolean(window.__CIFRA_CATALOG_READY__);
+    initialReadComplete=true;
     renderSidebar();
     renderLibrary();
     renderPlaylists();
@@ -1946,7 +1954,9 @@
     renderV3Stage();
     managerView("home");
     injectStageTools();
-    persist();
+    window.dispatchEvent(new Event("cifra-ready"));
+    if(!window.__CIFRA_STARTUP_SAFE__){setLocalStatus("Dados locais ainda não disponíveis. Reabra com internet antes de editar.");toast("Modo de recuperação: reabra com internet antes de editar. Seus dados não foram apagados.");}
+    else persist();
     if (authSession && navigator.onLine) scheduleCloudSync();
   }
 

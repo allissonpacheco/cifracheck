@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.join(__dirname,'../public');
 test('o manifest e todos os assets do shell existem',()=>{
  const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'),'utf8'));
- assert.equal(manifest.start_url,'./');
+ assert.equal(manifest.start_url,'/');assert.equal(manifest.scope,'/');assert.equal(manifest.id,'/');
  for(const icon of manifest.icons)assert(fs.existsSync(path.join(root,icon.src)),icon.src);
  const sw=fs.readFileSync(path.join(root,'service-worker.js'),'utf8');
  const source=sw.match(/const APP_SHELL = \[([\s\S]*?)\];/)[1];

@@ -53,6 +53,7 @@ let state = loadState();
 let currentSearch = "";
 
 function saveState() {
+  if(window.__CIFRA_STARTUP_SAFE__===false)return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       songs: state.songs.map(s => ({ ...s })),

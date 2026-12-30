@@ -1,5 +1,5 @@
 "use strict";
-const CACHE_NAME = "cifracheck-shell-v16";
+const CACHE_NAME = "cifracheck-shell-v17";
 const APP_SHELL = [
  "./", "./index.html", "./app-icon.svg", "./apple-touch-icon.png", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
  "./data/resenha.json", "./data/songs.json", "./js/app.js", "./js/audio.js", "./js/nylon.js", "./js/chords.js",
@@ -8,18 +8,52 @@ const APP_SHELL = [
  "./sounds/nylon/manifest.json", "./sounds/nylon/string-0.mp3", "./sounds/nylon/string-1.mp3", "./sounds/nylon/string-2.mp3", "./sounds/nylon/string-3.mp3", "./sounds/nylon/string-4.mp3", "./sounds/nylon/string-5.mp3",
  "./styles/theme.css", "./styles/tuner.css", "./styles/views.css", "./styles/v5.css"
 ];
-self.addEventListener("install", event => event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL))));
-self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("cifracheck-shell-") && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())));
+// Install UI atomically; audio and catalog failures must not prevent PWA recovery.
+const OPTIONAL = APP_SHELL.filter(path=>path.startsWith("./sounds/")||path.startsWith("./data/"));
+const CORE = APP_SHELL.filter(path=>!OPTIONAL.includes(path));
+const deadline = (promise,ms) => Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(Error("timeout")),ms))]);
+async function fetchAndCache(cache,path){
+ const response=await deadline(fetch(new Request(path,{cache:"reload"})),6000);
+ if(!response.ok)throw Error("HTTP "+response.status);
+ await cache.put(path,response);
+}
+self.addEventListener("install",event=>event.waitUntil((async()=>{
+ const cache=await caches.open(CACHE_NAME);
+ await Promise.all(CORE.map(path=>fetchAndCache(cache,path)));
+ // Retain previous cached data if a fresh request fails. Only app-cache entries are touched.
+ await Promise.allSettled(OPTIONAL.map(async path=>{
+   try{await fetchAndCache(cache,path)}catch(error){
+     const previous=await caches.match(path);if(previous)await cache.put(path,previous);
+   }
+ }));
+ await self.skipWaiting();
+})()));
+self.addEventListener("activate",event=>event.waitUntil((async()=>{
+ // Keep the immediately preceding version for suspended iOS clients.
+ const names=await caches.keys();
+ await Promise.all(names.filter(key=>key.startsWith("cifracheck-shell-")&&key!==CACHE_NAME&&key!=="cifracheck-shell-v16").map(key=>caches.delete(key)));
+ await self.clients.claim();
+})()));
 self.addEventListener("fetch", event => {
  const request=event.request;
- if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
- const url = new URL(request.url);
- // A controlled page reads one shell version; new shell activates after the old tabs close.
- if (request.mode==="navigate") {
-   event.respondWith(caches.open(CACHE_NAME).then(async cache => (await cache.match("./index.html")) || fetch(request))); return;
+ if(request.method!=="GET"||new URL(request.url).origin!==self.location.origin)return;
+ const url=new URL(request.url);
+ if(request.mode==="navigate"){
+   event.respondWith(caches.open(CACHE_NAME).then(async cache=>(await cache.match("./index.html"))||deadline(fetch(request),5000).catch(()=>new Response("Abra o Cifra Check novamente com internet.",{status:503,headers:{"Content-Type":"text/plain; charset=utf-8"}}))));return;
  }
- if (/\/data\/(?:songs|resenha)\.json$/.test(url.pathname)) {
-   event.respondWith(fetch(request).then(async response => { if (response.ok) { let c=await caches.open(CACHE_NAME); await c.put(request,response.clone()); } return response; }).catch(async () => (await caches.match(request)) || Response.error())); return;
+ if(/\/data\/(?:songs|resenha)\.json$/.test(url.pathname)){
+   event.respondWith((async()=>{
+     const cache=await caches.open(CACHE_NAME);
+     try{const response=await deadline(fetch(request),2500);if(response.ok){await cache.put(request,response.clone());return response;}}
+     catch(_){}
+     return (await cache.match(request,{ignoreSearch:true}))||(await caches.match(request,{ignoreSearch:true}))||Response.error();
+   })());return;
  }
- event.respondWith(caches.open(CACHE_NAME).then(async cache => (await cache.match(request)) || fetch(request)));
+ // Cached shell never mixes code from an incomplete new release.
+ event.respondWith((async()=>{
+   const cache=await caches.open(CACHE_NAME),cached=await cache.match(request);
+   if(cached)return cached;
+   try{const response=await fetch(request);if(response.ok&&url.pathname.startsWith("/sounds/nylon/"))await cache.put(request,response.clone());return response;}
+   catch(_){return (await caches.match(request))||Response.error();}
+ })());
 });

@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cifra Check">
   <meta name="theme-color" content="#0b0b10">
   <meta name="description" content="Caderno de cifras, playlists, palco e afinador offline.">
   <title>Cifra Check — Estúdio de bolso</title>
@@ -16,6 +19,23 @@
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
+<div id="cifra-startup" style="position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#0b0b10;color:#f4f1fa;padding:24px;text-align:center;font-family:system-ui,sans-serif">
+  <div><img src="/apple-touch-icon.png" alt="" width="76" height="76" style="border-radius:22px"><h2 style="margin:16px 0 5px">Cifra Check</h2><p id="cifra-startup-status" style="color:#c7bbdc">Abrindo seu estúdio…</p><button id="cifra-startup-retry" hidden style="min-height:44px;border:0;border-radius:12px;padding:12px 20px;background:#e3ceff;color:#241536;font-weight:700" type="button">Tentar novamente</button></div>
+</div>
+<script>
+(function(){
+  var status=document.getElementById("cifra-startup-status"), retry=document.getElementById("cifra-startup-retry"), overlay=document.getElementById("cifra-startup");
+  window.__CIFRA_STARTUP_SAFE__=false;
+  var timeout=setTimeout(function(){status.textContent="Demorando para abrir. Seu repertório está preservado.";retry.hidden=false;},7000);
+  window.addEventListener("cifra-ready",function(){clearTimeout(timeout);overlay.remove();},{once:true});
+  retry.addEventListener("click",function(){location.replace("/?reabrir="+Date.now());});
+  if("serviceWorker" in navigator && location.protocol!=="file:"){
+    navigator.serviceWorker.register("/service-worker.js",{scope:"/",updateViaCache:"none"}).then(function(reg){reg.update().catch(function(){});}).catch(function(){});
+    var previous=navigator.serviceWorker.controller, reload=false;
+    navigator.serviceWorker.addEventListener("controllerchange",function(){if(previous && !reload && document.getElementById("cifra-startup")){reload=true;location.reload();}});
+  }
+})();
+</script>
 
 
 <div class="app-shell">
@@ -290,6 +310,7 @@
           <span class="tuner-pitch-mark tuner-sharp-mark" aria-hidden="true">♯</span>
         </div>
         <div class="tuner-readout">
+          <div id="tuner-verdict" class="tuner-verdict" role="status" aria-live="polite"><span id="tuner-verdict-symbol">◎</span><strong id="tuner-verdict-text">Toque uma corda</strong></div>
           <div class="tuner-note-line"><strong id="tuner-note">--</strong><span id="tuner-readout-separator" hidden>·</span><small id="tuner-frequency"></small></div>
           <div class="tuner-meter-guidance">
             <strong id="tuner-instruction"></strong>
@@ -302,57 +323,47 @@
         </div>
       </section>
 
-      <div class="tuner-instrument-area" aria-label="Cordas do violão">
+      <div class="tuner-session"><span id="tuner-progress" aria-live="polite">0 de 6 cordas conferidas</span><button type="button" id="tuner-reset-checks">Reiniciar</button></div>
+      <div class="tuner-instrument-area" aria-label="Cordas do violão Morris">
         <div class="tuner-string-list tuner-string-list-left">
-          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="2" aria-label="Selecionar corda D, quarta corda"><span>D</span><i aria-hidden="true">✓</i></button><small>4ª</small></div>
-          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="1" aria-label="Selecionar corda A, quinta corda"><span>A</span><i aria-hidden="true">✓</i></button><small>5ª</small></div>
           <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="0" aria-label="Selecionar corda E grave, sexta corda"><span>E</span><i aria-hidden="true">✓</i></button><small>6ª</small></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="1" aria-label="Selecionar corda A, quinta corda"><span>A</span><i aria-hidden="true">✓</i></button><small>5ª</small></div>
+          <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="2" aria-label="Selecionar corda D, quarta corda"><span>D</span><i aria-hidden="true">✓</i></button><small>4ª</small></div>
         </div>
         <div class="tuner-headstock-frame">
           <svg id="tuner-headstock" class="tuner-headstock" viewBox="0 0 220 410" preserveAspectRatio="xMidYMin meet" role="img" aria-labelledby="tuner-headstock-title tuner-headstock-desc">
-            <title id="tuner-headstock-title">Headstock de violão com seis tarraxas</title>
-            <desc id="tuner-headstock-desc">Headstock folk de mogno com tarraxas cromadas 3+3, pestana marfim e escala até a base</desc>
+            <title id="tuner-headstock-title">Violão Morris de nylon</title>
+            <desc id="tuner-headstock-desc">Cabeça vazada vermelha. De cima para baixo, Mi grave, Lá, Ré à esquerda; Sol, Si, Mi agudo à direita.</desc>
             <defs>
-              <linearGradient id="tuner-wood" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#3a190e"/><stop offset=".16" stop-color="#774321"/><stop offset=".49" stop-color="#aa683b"/><stop offset=".53" stop-color="#98542d"/><stop offset=".83" stop-color="#754021"/><stop offset="1" stop-color="#3a190e"/></linearGradient>
-              <linearGradient id="tuner-wood-edge" x1="0" x2="1"><stop stop-color="#e7dcc8"/><stop offset=".5" stop-color="#fff0d8"/><stop offset="1" stop-color="#e7dcc8"/></linearGradient>
-              <linearGradient id="tuner-metal" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff"/><stop offset=".22" stop-color="#82909b"/><stop offset=".46" stop-color="#f5f7f8"/><stop offset=".72" stop-color="#727e89"/><stop offset="1" stop-color="#f8fbff"/></linearGradient>
-              <linearGradient id="tuner-chrome" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff"/><stop offset=".45" stop-color="#a9b5c2"/><stop offset=".7" stop-color="#eef3f8"/><stop offset="1" stop-color="#657484"/></linearGradient>
-              <linearGradient id="tuner-ivory" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fffdf5"/><stop offset="1" stop-color="#cfc2a9"/></linearGradient>
-              <linearGradient id="tuner-fret" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff"/><stop offset=".45" stop-color="#b6c1cb"/><stop offset="1" stop-color="#5a6773"/></linearGradient>
-              <linearGradient id="tuner-neck" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#1b100d"/><stop offset=".52" stop-color="#302019"/><stop offset="1" stop-color="#1b100d"/></linearGradient>
-              <clipPath id="tuner-wood-clip"><path d="M 51 35 Q 76 31 95 14 Q 110 3 125 14 Q 144 31 169 35 L 161 164 Q 160 182 148 198 H 72 Q 60 182 59 164 Z"/></clipPath>
+              <linearGradient id="morris-red" x2="1" y2="0"><stop stop-color="#630c27"/><stop offset=".26" stop-color="#b5193a"/><stop offset=".6" stop-color="#8c102c"/><stop offset=".95" stop-color="#4a0b22"/></linearGradient>
+              <linearGradient id="morris-ivory" x2="0" y2="1"><stop stop-color="#fff2ce"/><stop offset=".55" stop-color="#cab58c"/><stop offset="1" stop-color="#8c7458"/></linearGradient>
+              <linearGradient id="morris-metal" x2="1" y2="1"><stop stop-color="#e3d7bb"/><stop offset=".5" stop-color="#6f6757"/><stop offset="1" stop-color="#c1ad87"/></linearGradient>
+              <linearGradient id="morris-neck" x2="1" y2="0"><stop stop-color="#171719"/><stop offset=".48" stop-color="#353035"/><stop offset="1" stop-color="#171719"/></linearGradient>
+              <mask id="morris-slots"><rect width="220" height="410" fill="white"/><rect x="55" y="67" width="31" height="158" rx="15" fill="black"/><rect x="134" y="67" width="31" height="158" rx="15" fill="black"/></mask>
             </defs>
-            <path d="M 51 35 Q 76 31 95 14 Q 110 3 125 14 Q 144 31 169 35 L 161 164 Q 160 182 148 198 H 72 Q 60 182 59 164 Z" fill="#100c0b" opacity=".42" transform="translate(0 2)"/>
-            <path d="M 51 35 Q 76 31 95 14 Q 110 3 125 14 Q 144 31 169 35 L 161 164 Q 160 182 148 198 H 72 Q 60 182 59 164 Z" fill="url(#tuner-wood)" stroke="#e7dcc8" stroke-width="1.5"/>
-            <g clip-path="url(#tuner-wood-clip)" fill="none" stroke-linecap="round">
-              <path d="M64 28 C62 70 66 126 64 194 M72 26 C71 76 74 132 72 196 M88 25 C86 76 90 132 88 197 M101 24 C100 76 103 132 101 198 M119 24 C118 78 121 132 119 198 M137 25 C135 76 139 132 137 197 M153 26 C151 76 155 132 153 194 M164 28 C162 76 166 130 164 190" stroke="#e5a56a" stroke-opacity=".18" stroke-width="1.1"/>
-              <path d="M78 26 C77 80 80 134 78 196 M94 24 C93 76 96 132 94 198 M128 24 C127 76 130 132 128 198 M146 25 C144 78 148 132 146 196" stroke="#2a1206" stroke-opacity=".18" stroke-width="1.2"/>
-            </g>
-            <path d="M101 173 H119 V192 Q110 199 101 192 Z" fill="#17120f" stroke="#5b4534" stroke-width="1"/>
-            <path d="M72 206 H148 L158 410 H62 Z" fill="url(#tuner-neck)"/>
-            <path d="M72 207 62 410 M148 207 158 410" fill="none" stroke="#d6c8b0" stroke-opacity=".72" stroke-width="1"/>
-            <path d="M70.2 242 H149.8 M68.5 278 H151.5 M66.7 314 H153.3 M64.9 350 H155.1 M63.2 386 H156.8" fill="none" stroke="url(#tuner-fret)" stroke-width="1.5"/>
-            <circle cx="110" cy="296" r="3.2" fill="#d9d2c5" opacity=".8"/>
-            <circle cx="110" cy="368" r="3.2" fill="#d9d2c5" opacity=".8"/>
-            <g id="tuner-strings" fill="none" stroke-linecap="round">
-              <path class="tuner-string tuner-string-0" data-string-path="0" d="M76 148 L79 198 L79 206 L70 410" stroke="#e9dcc8" stroke-width="2.8"/>
-              <path class="tuner-string tuner-string-1" data-string-path="1" d="M76 102 L91.4 198 L91.4 206 L85 410" stroke="#e5e8ed" stroke-width="2.3"/>
-              <path class="tuner-string tuner-string-2" data-string-path="2" d="M76 56 L103.8 198 L103.8 206 L101 410" stroke="#e3e8ed" stroke-width="1.9"/>
-              <path class="tuner-string tuner-string-3" data-string-path="3" d="M144 56 L116.2 198 L116.2 206 L119 410" stroke="#e3e8ed" stroke-width="1.5"/>
-              <path class="tuner-string tuner-string-4" data-string-path="4" d="M144 102 L128.6 198 L128.6 206 L135 410" stroke="#e5e8ed" stroke-width="1.15"/>
-              <path class="tuner-string tuner-string-5" data-string-path="5" d="M144 148 L141 198 L141 206 L150 410" stroke="#eee5d8" stroke-width=".85"/>
-            </g>
-            <path d="M72 198 H148 V206 H72 Z" fill="url(#tuner-ivory)" stroke="#fff7e6" stroke-width=".8"/>
-            <g class="tuner-tuner" data-peg="2" transform="translate(34 56)"><path d="M5 0 H42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M7 -1 H42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="12.5" ry="10" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="1.5" fill="#68747d"/></g>
-            <g class="tuner-tuner" data-peg="1" transform="translate(34 102)"><path d="M5 0 H42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M7 -1 H42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="12.5" ry="10" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="1.5" fill="#68747d"/></g>
-            <g class="tuner-tuner" data-peg="0" transform="translate(34 148)"><path d="M5 0 H42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M7 -1 H42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="12.5" ry="10" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="42" cy="0" r="1.5" fill="#68747d"/></g>
-            <g class="tuner-tuner" data-peg="3" transform="translate(186 56)"><path d="M-5 0 H-42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M-7 -1 H-42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="12.5" ry="10" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="-42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="1.5" fill="#68747d"/></g>
-            <g class="tuner-tuner" data-peg="4" transform="translate(186 102)"><path d="M-5 0 H-42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M-7 -1 H-42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="12.5" ry="10" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="-42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="1.5" fill="#68747d"/></g>
-            <g class="tuner-tuner" data-peg="5" transform="translate(186 148)"><path d="M-5 0 H-42" fill="none" stroke="#87939c" stroke-width="5" stroke-linecap="round"/><path d="M-7 -1 H-42" fill="none" stroke="#f8fbff" stroke-opacity=".75" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="12.5" ry="10" fill="url(#tuner-metal)" stroke="#f8fbff" stroke-width=".8"/><circle cx="0" cy="0" r="7.5" fill="#8b98a2" stroke="url(#tuner-chrome)" stroke-width="1.5"/><circle cx="0" cy="0" r="3.5" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="7" fill="#242a30" stroke="url(#tuner-chrome)" stroke-width="1.8"/><circle cx="-42" cy="0" r="4.3" fill="url(#tuner-metal)"/><circle cx="-42" cy="0" r="1.5" fill="#68747d"/></g>
-            <g id="tuner-string-indicators" aria-hidden="true">
-              <circle class="tuner-string-indicator" data-string-indicator="0" cx="76" cy="148" r="5"/><circle class="tuner-string-indicator" data-string-indicator="1" cx="76" cy="102" r="5"/><circle class="tuner-string-indicator" data-string-indicator="2" cx="76" cy="56" r="5"/>
-              <circle class="tuner-string-indicator" data-string-indicator="3" cx="144" cy="56" r="5"/><circle class="tuner-string-indicator" data-string-indicator="4" cx="144" cy="102" r="5"/><circle class="tuner-string-indicator" data-string-indicator="5" cx="144" cy="148" r="5"/>
-            </g>
+            <path d="M37 36 Q59 29 74 10 Q85 1 110 8 Q135 1 146 10 Q161 29 183 36 L181 220 Q180 237 167 250 L160 266 H60 L53 250 Q40 237 39 220 Z" fill="url(#morris-red)" stroke="#b85b68" stroke-width="1.5" mask="url(#morris-slots)"/>
+            <path d="M60 266H160L169 410H51Z" fill="url(#morris-neck)" stroke="#b5a082" stroke-width="1"/>
+            <path d="M58 300H162M56 333H164M54 365H166M52 396H168" stroke="#c3b7a0" stroke-width="1.8"/>
+            <text x="110" y="42" text-anchor="middle" fill="#e9cb91" font-family="system-ui,sans-serif" font-size="17" font-style="italic" font-weight="800">Morris</text>
+            <rect x="60" y="257" width="100" height="10" rx="2" fill="url(#morris-ivory)" stroke="#f6e0b4"/>
+            <g data-peg="0" class="tuner-tuner"><rect x="55" y="87" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 96 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="96" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="27" cy="96" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
+            <g data-peg="1" class="tuner-tuner"><rect x="55" y="142" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 151 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="151" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="27" cy="151" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
+            <g data-peg="2" class="tuner-tuner"><rect x="55" y="197" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 206 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="206" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="27" cy="206" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
+            <g data-peg="3" class="tuner-tuner"><rect x="134" y="87" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 96 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="96" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="193" cy="96" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
+            <g data-peg="4" class="tuner-tuner"><rect x="134" y="142" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 151 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="151" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="193" cy="151" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
+            <g data-peg="5" class="tuner-tuner"><rect x="134" y="197" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 206 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="206" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="193" cy="206" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
+            <path class="tuner-string tuner-string-0" data-string-path="0" d="M79 96 L70 261 L60 410" fill="none" stroke="#ddc9a5" stroke-width="2.65" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-1" data-string-path="1" d="M80 151 L86 261 L80 410" fill="none" stroke="#ddc9a5" stroke-width="2.2" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-2" data-string-path="2" d="M81 206 L102 261 L100 410" fill="none" stroke="#ddc9a5" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-3" data-string-path="3" d="M139 96 L118 261 L120 410" fill="none" stroke="#f5ead9" stroke-width="1.45" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-4" data-string-path="4" d="M149 151 L134 261 L140 410" fill="none" stroke="#f5ead9" stroke-width="1.2" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-5" data-string-path="5" d="M160 206 L150 261 L160 410" fill="none" stroke="#f5ead9" stroke-width="0.95" stroke-linecap="round"/>
+            <circle class="tuner-string-indicator" data-string-indicator="0" cx="79" cy="96" r="5"/>
+            <circle class="tuner-string-indicator" data-string-indicator="1" cx="80" cy="151" r="5"/>
+            <circle class="tuner-string-indicator" data-string-indicator="2" cx="81" cy="206" r="5"/>
+            <circle class="tuner-string-indicator" data-string-indicator="3" cx="139" cy="96" r="5"/>
+            <circle class="tuner-string-indicator" data-string-indicator="4" cx="149" cy="151" r="5"/>
+            <circle class="tuner-string-indicator" data-string-indicator="5" cx="160" cy="206" r="5"/>
           </svg>
         </div>
         <div class="tuner-string-list tuner-string-list-right">
@@ -368,7 +379,7 @@
           <span>Ativar microfone</span>
           <i class="tuner-volume-meter" aria-hidden="true"><b></b><b></b><b></b><b></b></i>
         </button>
-        <button type="button" id="tuner-reference-toggle" class="tuner-reference-button" hidden aria-label="Tocar tom de referência">♪</button>
+        <button type="button" id="tuner-reference-toggle" class="tuner-reference-button" aria-label="Tocar tom de referência" title="Ouvir a corda de referência">♪</button>
       </footer>
       <p class="tuner-status visually-hidden" id="tuner-status" role="status" aria-live="polite">O áudio é analisado localmente e não sai deste aparelho.</p>
     </div>

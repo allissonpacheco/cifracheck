@@ -180,3 +180,32 @@ body.manager-stage-active .thumb-bar {border-radius:999px;height:54px;align-item
 }
 @media(max-width:430px){.manager-song-row{gap:5px}.manager-song-actions{gap:3px}.manager-song-actions .manager-icon-button{width:38px;min-width:38px;height:40px;min-height:40px}.manager-song-meta strong{overflow:hidden;text-overflow:ellipsis}}
 }
+
+/* V5.2: unambiguous tuning feedback, persistent session checks and Morris headstock. */
+@media screen {
+.tuner-verdict {display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:8px;border-radius:13px;background:var(--surface-elev);border:1px solid var(--border);font-size:clamp(14px,4vw,20px);color:var(--text);text-align:center}
+#tuner-verdict-symbol {font-size:23px;line-height:1;font-weight:900}
+#tuner-verdict-text {font-size:inherit;font-weight:850;letter-spacing:.015em;line-height:1.1}
+.tuner-verdict[data-kind="tuned"] {background:#123e2c;color:#a7ffcf;border-color:#43dd93;box-shadow:0 0 18px #22c55e25}
+.tuner-verdict[data-kind="flat"],.tuner-verdict[data-kind="sharp"] {background:var(--surface-elev);color:var(--warn)}
+.tuner-verdict[data-kind="near"]{color:var(--accent)}
+.tuner-meter-panel[data-tuner-state="in-tune"] {outline:2px solid #38d88c;outline-offset:1px;--tuner-tone:#38d88c}
+.tuner-meter-panel[data-tuner-state="in-tune"] #tuner-note,.tuner-meter-panel[data-tuner-state="in-tune"] #tuner-cents{color:#38d88c}
+.tuner-meter-panel[data-tuner-state="in-tune"] .tuner-mode-caption{color:#38d88c}
+.tuner-meter-guidance strong {font-size:12px;font-weight:800}
+.tuner-meter-guidance span{font-size:10px}
+.tuner-session{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--text-muted);font-size:12px;font-weight:750;padding:3px 2px}
+.tuner-session .all-tuned{color:var(--ok)}
+#tuner-reset-checks {font-size:12px;padding:7px 11px;color:var(--accent);background:var(--surface-elev);border:1px solid var(--border);border-radius:10px}
+.tuner-string-button.was-tuned:not(.active){background:rgba(34,197,94,.13);border-color:#34d399;color:#39de99}
+.tuner-string-button.was-tuned i {display:grid;background:#34d399;color:#092719}
+.tuner-instrument-area {min-height:245px;flex:1 1 245px}
+.tuner-controls{position:relative!important;inset:auto!important;margin-top:4px;flex-shrink:0}
+.tuner-screen {height:auto!important;min-height:0!important;padding-bottom:10px}
+.tuner-reference-button {display:grid!important;place-items:center;width:45px;height:44px;font-size:22px}
+.tuner-meter-panel.is-listening {--tuner-tone:var(--accent)}
+.tuner-meter-panel[data-tuner-state="in-tune"] {--tuner-tone:#38d88c}
+@media(max-width:430px){.tuner-meter-panel{grid-template-rows:auto 72px auto auto!important;gap:5px}.tuner-meter-scale,.tuner-track-core{height:72px;min-height:72px}.tuner-verdict{min-height:43px}.tuner-instrument-area{min-height:238px;max-height:310px}.tuner-string-option>small{font-size:10px}}
+}
+
+@media screen and (max-width:1023px){.tuner-instrument-area{--tuner-button-size:42px;min-height:265px}.tuner-string-option{gap:1px}.tuner-string-option>small{font-size:9px;line-height:1}.tuner-screen{padding-bottom:18px}.tuner-controls{margin-top:14px}}

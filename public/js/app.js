@@ -17,7 +17,8 @@ function loadClassicScript(src) {
     script.src = src;
     const expectedPath = new URL(src, location.href).pathname;
     let runtimeError = null;
-    const clean = () => window.removeEventListener("error", captureRuntimeError);
+    const timeout=setTimeout(()=>{clean();script.remove();reject(new Error("Tempo limite carregando "+src));},7000);
+    const clean = () => {clearTimeout(timeout);window.removeEventListener("error", captureRuntimeError);};
     const captureRuntimeError = event => {
       try {
         if (event.filename && new URL(event.filename, location.href).pathname === expectedPath) {
@@ -56,7 +57,7 @@ async function start() {
     const dataLoad = window.CifraData.loadProjectData();
     const dataResult = await runStage("dados", () => Promise.race([
       dataLoad,
-      new Promise((_, reject) => window.setTimeout(() => reject(new Error("Tempo limite carregando songs.json/resenha.json")), 1200))
+      new Promise((_, reject) => window.setTimeout(() => reject(new Error("Tempo limite carregando songs.json/resenha.json")), 5600))
     ]));
     for (const warning of dataResult && dataResult.warnings || []) showStartupFailure(warning.stage, warning.error);
   }
