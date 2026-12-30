@@ -9,7 +9,7 @@ async function readJson(url, cacheKey, validate) {
 }
 async function loadProjectData() {
   const [songsResult, resenhaResult] = await Promise.allSettled([
-    readJson(SONGS_URL, SONGS_CACHE_KEY, value => Array.isArray(value) && value.length === 54 && new Set(value.map(song => song.id)).size === 54),
+    readJson(SONGS_URL, SONGS_CACHE_KEY, value => Array.isArray(value) && value.every(song => song && typeof song.id === "string" && song.id.length > 0 && typeof song.title === "string") && new Set(value.map(song => song.id)).size === value.length),
     readJson(RESENHA_URL, RESENHA_CACHE_KEY, value => value && Array.isArray(value.songs))
   ]);
   const warnings = [];

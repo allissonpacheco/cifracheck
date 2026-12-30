@@ -1,0 +1,8 @@
+{
+  // Existing assets-only Worker. CI can upload a preview version from non-production branches.
+  "name": "cifracheck",
+  "compatibility_date": "2026-12-30",
+  "assets": {
+    "directory": "./public"
+  }
+}

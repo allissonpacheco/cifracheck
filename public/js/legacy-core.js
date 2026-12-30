@@ -39,14 +39,14 @@ function loadState() {
         }));
       return {
         songs: merged.concat(customSongs),
-        selectedId: source.selectedId || "1A",
+        selectedId: merged.concat(customSongs).some(s=>s.id===source.selectedId) ? source.selectedId : (merged.concat(customSongs)[0]?.id || ""),
         filter: source.filter || "all",
         opts: { removeBarres: true, stripSlash: true, simplifyExt: true, stripTabs: true, autoFit: true, ...(source.opts || {}) }
       };
     }
   } catch (e) { console.warn("Erro lendo estado inicial:", e); }
   return { songs: INITIAL_SONGS.map(s => ({ ...s, rawText: sanitizeV3Text(s.rawText || ""), keyOverride: "", capoMode: "auto", manualCapo: 0, extraShift: 0 })),
-    selectedId: "1A", filter: "all", opts: { removeBarres: true, stripSlash: true, simplifyExt: true, stripTabs: true, autoFit: true } };
+    selectedId: INITIAL_SONGS[0]?.id || "", filter: "all", opts: { removeBarres: true, stripSlash: true, simplifyExt: true, stripTabs: true, autoFit: true } };
 }
 
 let state = loadState();
@@ -69,7 +69,7 @@ function markSongUpdated(song) {
 }
 
 function getSong(id) { return state.songs.find(s => s.id === id); }
-function getMasterSong(song) { return song.duplicateOf ? getSong(song.duplicateOf) : song; }
+function getMasterSong(song) { return song?.duplicateOf ? (getSong(song.duplicateOf) || song) : song; }
 
 function escapeHtml(str) {
   return String(str || "")
@@ -91,9 +91,15 @@ function toast(msg) {
 function renderSidebar() {
   const uniques = state.songs.filter(s => !s.duplicateOf);
   const readyCount = uniques.filter(s => s.rawText && s.rawText.trim().length > 0).length;
-  document.getElementById("progress-label").textContent = `${readyCount} / 49`;
-  document.getElementById("progress-fill").style.width = `${Math.round((readyCount / 49) * 100)}%`;
+  document.getElementById("progress-label").textContent = `${readyCount} / ${uniques.length}`;
+  document.getElementById("progress-fill").style.width = `${Math.round((readyCount / Math.max(1, uniques.length)) * 100)}%`;
 
+  const count = document.getElementById("v5-library-count");
+  if (count) count.textContent = state.songs.length + " entradas · " + uniques.length + " únicas";
+  const allFilter = document.querySelector('[data-filter="all"]');
+  if (allFilter) allFilter.textContent = "Todas (" + state.songs.length + ")";
+  const dupFilter = document.querySelector('[data-filter="dup"]');
+  if (dupFilter) dupFilter.textContent = "Duplicatas (" + (state.songs.length - uniques.length) + ")";
   const listEl = document.getElementById("song-list");
   const q = currentSearch.trim().toLowerCase();
 
@@ -428,16 +434,16 @@ function renderFullBook() {
             cálculo exato de capotraste e sistema fechado de apenas <strong>4 batidas (B1–B4)</strong>.
           </p>
           <div class="cover-stats">
-            <div class="cover-stat-box"><div class="cover-stat-num">26</div><div class="cover-stat-lbl">Faixas</div></div>
-            <div class="cover-stat-box"><div class="cover-stat-num">54</div><div class="cover-stat-lbl">Entradas</div></div>
-            <div class="cover-stat-box"><div class="cover-stat-num">${readyUniques.length}/49</div><div class="cover-stat-lbl">Únicas Prontas</div></div>
+            <div class="cover-stat-box"><div class="cover-stat-num">${new Set(state.songs.map(s=>s.track)).size}</div><div class="cover-stat-lbl">Faixas</div></div>
+            <div class="cover-stat-box"><div class="cover-stat-num">${state.songs.length}</div><div class="cover-stat-lbl">Entradas</div></div>
+            <div class="cover-stat-box"><div class="cover-stat-num">${readyUniques.length}/${uniques.length}</div><div class="cover-stat-lbl">Únicas Prontas</div></div>
             <div class="cover-stat-box"><div class="cover-stat-num">4</div><div class="cover-stat-lbl">Batidas (B1–B4)</div></div>
           </div>
         </div>
         <div class="cover-footer">
           <strong>Uso exclusivo para prática pessoal.</strong><br/>
           Regra de OURO do Capotraste: <em>Forma Tocado + Casa do Capo = Tom Real Original</em><br/>
-          Gerado localmente em ${todayStr} • Caderno Sertanejo v4.0
+          Gerado localmente em ${todayStr} • Cifra Check V5
         </div>
       </div>
     `;
@@ -486,7 +492,7 @@ function renderFullBook() {
 
     html += `
       <div class="a4-page">
-        <h2 class="a4-section-head">Índice 1 — Ordem da Playlist (Faixas 1–26) <small>54 entradas / 49 únicas / 5 duplicatas</small></h2>
+        <h2 class="a4-section-head">Índice 1 — Ordem da Playlist (Faixas do repertório) <small>${state.songs.length} entradas / ${uniques.length} únicas / ${state.songs.length - uniques.length} duplicatas</small></h2>
         <table class="idx-table">
           <thead><tr><th>ID</th><th>Música</th><th>Ref. / Tipo</th><th>Tom / Capo</th><th>Bat.</th><th>Status</th></tr></thead>
           <tbody>
@@ -560,7 +566,7 @@ function renderFullBook() {
           <strong>Como preencher rapidamente:</strong><br/>
           • Volte para <strong>1. Editor da Música</strong>, escolha uma música na lista à esquerda e clique em <em>Abrir no Cifra Club ↗</em>.<br/>
           • Copie a letra com acordes e cole no editor — o app alinha, remove pestanas, calcula o capo e desenha os diagramas SVG automaticamente.<br/>
-          • Ou marque <em>"Incluir fichas sem cifra colada"</em> acima para ver o roteiro completo das 54 entradas.
+          • Ou marque <em>"Incluir fichas sem cifra colada"</em> acima para ver o roteiro completo do repertório.
         </div>
         <div class="a4-footer"><span>Caderno Sertanejo v4.0</span><span>${legendFooter}</span></div>
       </div>
@@ -619,11 +625,11 @@ function renderAudit() {
   const mixedTracks = [...trackCapos.entries()].filter(([, set]) => set.size > 1).map(([t]) => `F${t}`);
 
   const checks = [
-    { name: "1. Completude", ok: ready.length === 49, warn: ready.length > 0 && ready.length < 49, desc: `${ready.length}/49 músicas únicas com cifra colada + 5 duplicatas vinculadas (54 entradas / 26 faixas).` },
+    { name: "1. Completude", ok: ready.length === uniques.length, warn: ready.length > 0 && ready.length < uniques.length, desc: `${ready.length}/${uniques.length} músicas únicas com cifra colada + ${state.songs.length - uniques.length} duplicatas vinculadas (${state.songs.length} entradas).` },
     { name: "2. Zero Pestana", ok: barreSongs.length === 0, desc: barreSongs.length === 0 ? "Nenhuma pestana detectada nas cifras prontas." : `Pestana residual em: ${barreSongs.map(x => `${x.s.id} (${x.p.barres.join(",")})`).join("; ")}.` },
     { name: "3. Acordes × SVG", ok: missingSvg.size === 0, desc: missingSvg.size === 0 ? "100% dos acordes prontos possuem diagrama SVG aberto." : `Sem diagrama aberto: ${[...missingSvg].join(", ")}.` },
     { name: "4. Matemática do Capo", ok: mathErrors.length === 0, desc: mathErrors.length === 0 ? "Forma Tocado + Casa do Capo = Tom Real válido em todas as músicas." : `Divergência em: ${mathErrors.map(x => x.s.id).join(", ")}.` },
-    { name: "5. Batidas Restritas", ok: badRhythm.length === 0, desc: badRhythm.length === 0 ? "Todas as 54 entradas usam exclusivamente B1, B2, B3 ou B4." : `${badRhythm.length} fora do padrão.` },
+    { name: "5. Batidas Restritas", ok: badRhythm.length === 0, desc: badRhythm.length === 0 ? "Todas as entradas usam exclusivamente B1, B2, B3 ou B4." : `${badRhythm.length} fora do padrão.` },
     { name: "6. Largura / Sem Wrap", ok: longLines.length === 0, desc: longLines.length === 0 ? "Todas as linhas cabem sem quebra automática com auto-fit." : `Linhas > 92 caract. em: ${longLines.map(x => x.s.id).join(", ")} (fonte reduzida automaticamente).` },
     { name: "7. Limpeza de Tabs", ok: tabResidue.length === 0, desc: tabResidue.length === 0 ? "Nenhuma linha de tablatura residual." : `Tabs restantes em: ${tabResidue.map(x => x.s.id).join(", ")}.` },
     { name: "8. Status Completa/Trecho", ok: true, desc: `${uniques.filter(s => s.scope === "Completa").length} marcadas [Completa] e ${uniques.filter(s => s.scope !== "Completa").length} [Trecho do Pot-Pourri].` },
