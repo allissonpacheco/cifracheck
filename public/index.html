@@ -283,15 +283,11 @@
       <section class="tuner-meter-panel" aria-label="Leitura de afinação">
         <div class="tuner-meter-topline">
           <span id="tuner-signal-state">PRONTO PARA AFINAR</span>
-          <span class="tuner-meter-live-dot" aria-hidden="true"></span>
+          <span class="tuner-meter-live-dot" aria-hidden="true"></span><span id="tuner-quality-label" class="tuner-quality-label">CLAREZA --%</span><span class="tuner-quality-meter" aria-hidden="true"><i id="tuner-quality-bar"></i></span>
         </div>
         <div class="tuner-meter-scale" id="tuner-meter-scale">
           <span class="tuner-pitch-mark tuner-flat-mark" aria-hidden="true">♭</span>
-          <div class="tuner-track-core" id="tuner-track-core">
-            <div class="tuner-ticks" id="tuner-ticks" aria-hidden="true"></div>
-            <span class="tuner-center-line" aria-hidden="true"></span>
-            <span class="tuner-needle" id="tuner-needle"><span id="tuner-cents">--</span><i aria-hidden="true"></i></span>
-          </div>
+          <div class="tuner-track-core" id="tuner-track-core"><canvas id="tuner-canvas" aria-label="Estrobosc&#243;pio, r&#233;gua de cents e hist&#243;rico recente"></canvas></div>
           <span class="tuner-pitch-mark tuner-sharp-mark" aria-hidden="true">♯</span>
         </div>
         <div class="tuner-readout">
@@ -533,7 +529,7 @@
       </div>
       <button type="button" class="settings-gps-button" id="settings-weather-gps">Usar minha localização</button>
     </div>
-    <div class="settings-info"><strong>Sobre o Caderno</strong><span id="settings-song-count">54 músicas · funciona offline neste aparelho</span><small class="build-version">v8</small></div>
+    <div class="settings-info"><strong>Sobre o Caderno</strong><span id="settings-song-count">54 músicas · funciona offline neste aparelho</span><small class="build-version">v9</small></div>
   </section>
 </div>
 
@@ -558,9 +554,10 @@
         <span><strong>Cromático</strong><small>Detecta qualquer nota</small></span><i aria-hidden="true">✓</i>
       </button>
     </div>
+    <label class="tuner-sensitivity-setting" for="tuner-sensitivity"><span><strong>Sensibilidade</strong><small>Est&#250;dio / Alta / Palco</small></span><select id="tuner-sensitivity"><option value="studio">Est&#250;dio</option><option value="high" selected>Alta</option><option value="stage">Palco</option></select></label>
     <label class="tuner-a4-setting" for="tuner-a4-range">
       <span><strong>Referência A4</strong><output id="tuner-a4-output">440 Hz</output></span>
-      <input id="tuner-a4-range" type="range" min="430" max="450" step="0.1" value="440">
+      <input id="tuner-a4-range" type="range" min="432" max="446" step="0.1" value="440">
     </label>
     <label class="tuner-signal-setting" for="tuner-signal-toggle">
       <span><strong>Sinal ao afinar</strong><small>Som sutil após meio segundo afinado</small></span>

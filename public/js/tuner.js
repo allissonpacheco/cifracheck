@@ -1,3 +1,28 @@
+function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveReferences = []) {
+  sampleRate *= 0.5;
+  const size = Math.floor(data.length / 2);
+  const minLag = Math.max(2, Math.floor(sampleRate / 1100));
+  const maxLag = Math.min(Math.floor(sampleRate / 55), size - 3);
+  if (maxLag <= minLag + 4) return null;
+  let mean = 0; for (let i = 0; i < size; i++) mean += data[i * 2]; mean /= size;
+  const centered = new Float32Array(size); for (let i = 0; i < size; i++) centered[i] = data[i * 2] - mean;
+  const nsdf = new Float32Array(maxLag + 2);
+  for (let tau = minLag; tau <= maxLag; tau++) { let correlation = 0, energy = 0; const limit = size - tau; for (let i = 0; i < limit; i++) { const a = centered[i], b = centered[i + tau]; correlation += a * b; energy += a * a + b * b; } nsdf[tau] = energy > 1e-18 ? 2 * correlation / energy : 0; }
+  let cursor = minLag; while (cursor <= maxLag && nsdf[cursor] > 0) cursor++; while (cursor <= maxLag && nsdf[cursor] <= 0) cursor++;
+  const peaks = []; for (let tau = cursor + 1; tau < maxLag; tau++) if (nsdf[tau] >= nsdf[tau - 1] && nsdf[tau] > nsdf[tau + 1]) peaks.push(tau);
+  if (!peaks.length) return null;
+  let globalPeak = 0; for (const tau of peaks) if (nsdf[tau] > globalPeak) globalPeak = nsdf[tau];
+  const threshold = (peakThreshold || .88) * globalPeak; let selected = peaks.find(tau => nsdf[tau] >= threshold);
+  if (!selected || nsdf[selected] < (minimumClarity || .76)) return null;
+  const selectedValue = nsdf[selected], doubled = selected * 2, selectedFrequency = sampleRate / selected;
+  const octaveMatch = octaveReferences.some(target => Math.abs(1200 * Math.log2(selectedFrequency / (2 * target))) <= 55);
+  if (octaveMatch && doubled <= maxLag) { let doublePeak = doubled; for (let offset = -2; offset <= 2; offset++) if (doubled + offset > selected && nsdf[doubled + offset] > nsdf[doublePeak]) doublePeak = doubled + offset; if (nsdf[doublePeak] >= selectedValue * .80) selected = doublePeak; }
+  const before = nsdf[selected - 1], center = nsdf[selected], after = nsdf[selected + 1], denominator = before - 2 * center + after;
+  const delta = Math.abs(denominator) > 1e-12 ? Math.max(-.5, Math.min(.5, .5 * (before - after) / denominator)) : 0;
+  const period = selected + delta, confidence = center;
+  return period > 0 && confidence >= (minimumClarity || .76) ? { frequency: sampleRate / period, confidence, tau: period } : null;
+}
+
 (() => {
   "use strict";
 
@@ -19,7 +44,10 @@
     meter: root.querySelector(".tuner-meter-panel"),
     scale: document.getElementById("tuner-track-core"),
     ticks: document.getElementById("tuner-ticks"),
-    needle: document.getElementById("tuner-needle"),
+    canvas: document.getElementById("tuner-canvas"),
+    quality: document.getElementById("tuner-quality-label"),
+    qualityBar: document.getElementById("tuner-quality-bar"),
+    sensitivity: document.getElementById("tuner-sensitivity"),
     cents: document.getElementById("tuner-cents"),
     note: document.getElementById("tuner-note"),
     separator: document.getElementById("tuner-readout-separator"),
@@ -46,7 +74,8 @@
   })();
   const state = {
     preset: Object.prototype.hasOwnProperty.call(PRESETS, saved.preset) ? saved.preset : "standard",
-    a4: Number.isFinite(Number(saved.a4)) ? Math.min(450, Math.max(430, Number(saved.a4))) : 440,
+    a4: Number.isFinite(Number(saved.a4)) ? Math.min(446, Math.max(432, Number(saved.a4))) : 440,
+    sensitivity: ["studio", "high", "stage"].includes(saved.sensitivity) ? saved.sensitivity : "high",
     mode: saved.autoEnabled === false ? "manual" : "auto",
     selected: null,
     resumeAutoAfterManual: false,
@@ -54,15 +83,34 @@
   };
   let audioContext = null;
   let analyser = null;
+  let workletNode = null;
+  let silentGain = null;
+  let filters = [];
   let source = null;
   let stream = null;
   let wakeLock = null;
   let animationFrame = 0;
   let sampleBuffer = null;
-  let decimatedBuffer = null;
-  let differenceBuffer = null;
+  let fallbackBuffer = null;
+  let workletRing = null;
+  let workletWriteIndex = 0;
+  let workletSamplesSeen = 0;
+  let analysisWindowSize = 4096;
+  let lastCaptureAt = 0;
+  let noiseFloor = 0.001;
+  let noiseCalibrationStarted = 0;
+  let noiseSamples = [];
+  let previousRms = 0;
+  let attackIgnoreUntil = 0;
+  let oneEuro = { value: 0, derivative: 0, time: 0 };
+  let detectedStringIndex = null;
+  let pendingStringIndex = null;
+  let pendingStringFrames = 0;
+  let latestCents = 0;
+  let lastCanvasTime = 0;
+  let strobePhase = 0;
+  let canvasContext = null;
   let referenceAnimationFrame = 0;
-  let lastAnalysisAt = 0;
   let lastPitchAt = 0;
   let smoothedFrequency = 0;
   let inTuneSince = 0;
@@ -72,6 +120,7 @@
   let referenceRequest = 0;
   let signalRms = 0;
   const pitchHistory = [];
+  const centsHistory = [];
   const referenceSounds = new Set();
   const stringButtons = Array.from(root.querySelectorAll("[data-tuner-string]"));
   const stringOptions = Array.from(root.querySelectorAll(".tuner-string-option"));
@@ -97,10 +146,8 @@
     });
   }
 
-  window.addEventListener("resize", () => requestAnimationFrame(layoutTunerStrings));
-  if ("ResizeObserver" in window && instrumentArea) {
-    new ResizeObserver(() => requestAnimationFrame(layoutTunerStrings)).observe(instrumentArea);
-  }
+  window.addEventListener("resize", () => { requestAnimationFrame(layoutTunerStrings); requestAnimationFrame(resizeTunerCanvas); });
+  if ("ResizeObserver" in window && instrumentArea) new ResizeObserver(() => { requestAnimationFrame(layoutTunerStrings); requestAnimationFrame(resizeTunerCanvas); }).observe(instrumentArea);
   requestAnimationFrame(layoutTunerStrings);
 
   function savePreferences() {
@@ -108,6 +155,7 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         preset: state.preset,
         a4: state.a4,
+        sensitivity: state.sensitivity,
         autoEnabled: state.mode === "auto",
         signal: state.signal
       }));
@@ -184,16 +232,28 @@
     return context;
   }
 
-  function makeTickScale() {
-    const fragment = document.createDocumentFragment();
-    for (let cents = -100; cents <= 100; cents += 10) {
-      const tick = document.createElement("span");
-      tick.className = "tuner-tick" + (cents === 0 ? " center" : cents % 50 === 0 ? " major" : "");
-      tick.style.left = ((cents + 100) / 2) + "%";
-      fragment.appendChild(tick);
-    }
-    ui.ticks.replaceChildren(fragment);
+  function resizeTunerCanvas() {
+    if (!ui.canvas) return; const rect = ui.canvas.getBoundingClientRect(); const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)); if (!rect.width || !rect.height) return;
+    const width = Math.round(rect.width * dpr), height = Math.round(rect.height * dpr); if (ui.canvas.width !== width || ui.canvas.height !== height) { ui.canvas.width = width; ui.canvas.height = height; } canvasContext = ui.canvas.getContext("2d", { alpha: true }); canvasContext.setTransform(dpr, 0, 0, dpr, 0, 0); drawTunerCanvas(performance.now());
   }
+  function drawTunerCanvas(now) {
+    if (!canvasContext || !ui.canvas) return; const rect = ui.canvas.getBoundingClientRect(), width = rect.width, height = rect.height; if (!width || !height) return; canvasContext.clearRect(0, 0, width, height);
+    const strobeHeight = Math.max(9, Math.min(13, height * .19)); const paperTheme = document.body.classList.contains("theme-paper");
+    canvasContext.fillStyle = paperTheme ? "rgba(45,65,90,.08)" : "rgba(90,110,140,.10)"; canvasContext.fillRect(0, 0, width, strobeHeight);
+    const dt = lastCanvasTime ? Math.min(50, now - lastCanvasTime) : 0; lastCanvasTime = now; if (Math.abs(latestCents) > .02) strobePhase = (strobePhase + latestCents * dt * .00085) % 12; const phase = ((strobePhase % 12) + 12) % 12;
+    for (let x = -12 + phase; x < width + 12; x += 12) { canvasContext.fillStyle = paperTheme ? "rgba(49,101,162,.48)" : "rgba(143,180,232,.52)"; canvasContext.fillRect(x, 1, 5, strobeHeight - 2); }
+    const ruleY = Math.round(height * .61), traceTop = strobeHeight + 5, traceBottom = ruleY - 8; const visible = centsHistory.filter(point => now - point.time <= 2200);
+    for (let i = 1; i < visible.length; i++) { const a = visible[i - 1], b = visible[i], age = Math.max(0, now - b.time), x1 = width - ((now - a.time) / 2200) * width, x2 = width - (age / 2200) * width; const y1 = traceBottom - (Math.max(-50, Math.min(50, a.cents)) + 50) / 100 * (traceBottom - traceTop), y2 = traceBottom - (Math.max(-50, Math.min(50, b.cents)) + 50) / 100 * (traceBottom - traceTop); canvasContext.strokeStyle = "rgba(143,180,232," + Math.max(.05, .62 * (1 - age / 2500)) + ")"; canvasContext.lineWidth = 1.5; canvasContext.beginPath(); canvasContext.moveTo(x1,y1); canvasContext.lineTo(x2,y2); canvasContext.stroke(); }
+    canvasContext.strokeStyle = "rgba(147,167,198,.32)"; canvasContext.lineWidth = 1; canvasContext.beginPath(); canvasContext.moveTo(0,ruleY); canvasContext.lineTo(width,ruleY); canvasContext.stroke();
+    for (let cent = -50; cent <= 50; cent++) { const x = width * (cent + 50) / 100, major = cent % 10 === 0, medium = cent % 5 === 0; canvasContext.strokeStyle = cent === 0 ? (paperTheme ? "rgba(19,32,51,.9)" : "rgba(238,243,251,.95)") : "rgba(147,167,198," + (major ? ".55" : medium ? ".34" : ".16") + ")"; canvasContext.lineWidth = cent === 0 ? 1.4 : 1; canvasContext.beginPath(); canvasContext.moveTo(x, ruleY - (major ? 9 : medium ? 6 : 3)); canvasContext.lineTo(x, ruleY + (major ? 9 : medium ? 6 : 3)); canvasContext.stroke(); }
+    const clamped = 50 * Math.tanh(latestCents / 50), markerX = width * (clamped + 50) / 100; canvasContext.fillStyle = latestCents === 0 ? "#34d399" : paperTheme ? "#132033" : "rgba(238,243,251,.95)"; canvasContext.beginPath(); canvasContext.moveTo(markerX,ruleY-12); canvasContext.lineTo(markerX-4,ruleY-18); canvasContext.lineTo(markerX+4,ruleY-18); canvasContext.closePath(); canvasContext.fill(); if (latestCents > 50 || latestCents < -50) { canvasContext.font = "bold 10px system-ui,sans-serif"; canvasContext.textAlign = latestCents > 50 ? "right" : "left"; canvasContext.fillText(latestCents > 50 ? "?" : "?", latestCents > 50 ? width - 1 : 1, ruleY - 22); }
+    canvasContext.font = "9px system-ui,sans-serif"; canvasContext.textBaseline = "top"; canvasContext.fillStyle = "rgba(147,167,198,.85)"; for (const cent of [-50,-25,0,25,50]) { const x = width * (cent + 50) / 100, label = cent > 0 ? "+" + cent : String(cent); canvasContext.textAlign = cent === -50 ? "left" : cent === 50 ? "right" : "center"; canvasContext.fillText(label,x,ruleY+11); }
+  }
+  function updateOneEuro(value, now) {
+    if (!oneEuro.time) { oneEuro = { value, derivative: 0, time: now }; return value; } const dt = Math.max(.001, Math.min(.1, (now - oneEuro.time) / 1000)); const alpha = cutoff => 1 / (1 + (1 / (2 * Math.PI * cutoff)) / dt); const derivative = (value - oneEuro.value) / dt; oneEuro.derivative += alpha(1) * (derivative - oneEuro.derivative); const cutoff = 1.1 + .09 * Math.abs(oneEuro.derivative); oneEuro.value += alpha(cutoff) * (value - oneEuro.value); oneEuro.time = now; return oneEuro.value;
+  }
+  function sensitivitySettings() { return state.sensitivity === "studio" ? { minRms: .0010, clarity: .76 } : state.sensitivity === "stage" ? { minRms: .0055, clarity: .86 } : { minRms: .0020, clarity: .81 }; }
+  function updateFilterTargets() { if (filters.length < 3) return; const target = state.mode === "manual" && state.selected !== null ? frequencyForMidi(presetMidi(state.selected)) : 0; filters[1].frequency.value = target ? Math.max(60, target * .60) : 60; filters[2].frequency.value = target ? Math.min(1100, target * 2.15) : 1100; }
 
   function updatePresetLabel() {
     const name = state.preset === "standard" ? "Padrão" :
@@ -225,12 +285,16 @@
     ui.direction.textContent = message || "Toque uma corda ou ative o microfone";
     ui.signalState.textContent = stream ? "MICROFONE ATIVO" : "PRONTO PARA AFINAR";
     ui.meter.dataset.tunerState = "idle";
-    ui.meter.style.setProperty("--needle-offset", "0px");
+    latestCents = 0;
+    if (ui.quality) ui.quality.textContent = "CLAREZA --%"; if (ui.qualityBar) ui.qualityBar.style.width = "0%";
+    if (canvasContext) drawTunerCanvas(performance.now());
     ui.meter.classList.toggle("is-listening", Boolean(stream));
     inTuneSince = 0;
     tunedSignaled = false;
     pitchHistory.length = 0;
     smoothedFrequency = 0;
+    oneEuro = { value: 0, derivative: 0, time: 0 };
+    detectedStringIndex = pendingStringIndex = null; pendingStringFrames = 0; centsHistory.length = 0;
     stringPaths.forEach(path => path.classList.remove("active", "is-in-tune"));
     pegs.forEach(peg => peg.classList.remove("active", "is-in-tune"));
     stringIndicators.forEach(indicator => indicator.classList.remove("active", "is-in-tune"));
@@ -288,6 +352,7 @@
   function selectMode(mode) {
     state.mode = mode === "manual" ? "manual" : "auto";
     state.selected = null;
+    updateFilterTargets();
     state.resumeAutoAfterManual = false;
     ui.autoToggle.classList.toggle("active", state.mode === "auto");
     ui.autoToggle.setAttribute("aria-checked", String(state.mode === "auto"));
@@ -299,6 +364,7 @@
     if (!Object.prototype.hasOwnProperty.call(PRESETS, presetName)) return;
     state.preset = presetName;
     state.selected = null;
+    updateFilterTargets();
     state.resumeAutoAfterManual = false;
     updatePresetLabel();
     resetReading("Toque uma corda ou ative o microfone");
@@ -316,7 +382,9 @@
     ui.direction.textContent = message || "Tom sintetizado para afinar de ouvido";
     ui.signalState.textContent = "CORDA " + (6 - index) + " · " + Math.round(frequency) + " HZ";
     ui.meter.dataset.tunerState = "reference";
-    ui.meter.style.setProperty("--needle-offset", "0px");
+    latestCents = 0;
+    if (ui.quality) ui.quality.textContent = "CLAREZA --%";
+    if (canvasContext) drawTunerCanvas(performance.now());
   }
 
   function stopReferenceSounds() {
@@ -418,6 +486,7 @@
   function selectString(index) {
     if (state.selected === index) {
       state.selected = null;
+      updateFilterTargets();
       const resumeAuto = state.resumeAutoAfterManual;
       state.resumeAutoAfterManual = false;
       state.mode = resumeAuto ? "auto" : "manual";
@@ -431,6 +500,7 @@
     if (state.mode === "auto") state.resumeAutoAfterManual = true;
     state.mode = "manual";
     state.selected = index;
+    updateFilterTargets();
     ui.autoToggle.classList.remove("active");
     ui.autoToggle.setAttribute("aria-checked", "false");
     markSelectedString(false);
@@ -439,21 +509,16 @@
     playReference(index);
   }
 
-  function setNeedle(cents) {
-    const scaleWidth = Math.max(100, ui.scale.clientWidth - 2);
-    const offset = Math.max(-scaleWidth * 0.43, Math.min(scaleWidth * 0.43, cents / 100 * scaleWidth * 0.43));
-    ui.meter.style.setProperty("--needle-offset", offset.toFixed(1) + "px");
-  }
+  function setNeedle(cents) { latestCents = Math.abs(cents) < .03 ? 0 : cents; drawTunerCanvas(performance.now()); }
 
   function tunedPulse() {
-    if (!state.signal) return;
     if (pulseTimer) window.clearTimeout(pulseTimer);
     root.classList.add("tuner-tuned-pulse");
     pulseTimer = window.setTimeout(() => {
       pulseTimer = 0;
       root.classList.remove("tuner-tuned-pulse");
     }, 650);
-    if (!audioContext || audioContext.state !== "running") return;
+    if (!state.signal || !audioContext || audioContext.state !== "running") return;
     try {
       const oscillator = audioContext.createOscillator();
       const gain = audioContext.createGain();
@@ -476,174 +541,39 @@
   }
 
   function updatePitchDisplay(frequency, now, confidence) {
-    if (state.mode === "manual" && state.selected === null) {
-      resetReading("Toque uma corda ou ative AUTO");
-      return;
-    }
-
-    let targetMidi;
-    let stringIndex;
-    let note;
-    let cents;
-    if (state.mode === "manual") {
-      targetMidi = presetMidi(state.selected);
-      stringIndex = state.selected;
-      note = { note: noteForMidi(targetMidi) };
-      cents = 1200 * Math.log2(frequency / frequencyForMidi(targetMidi));
-    } else if (state.preset === "chromatic") {
-      note = noteForFrequency(frequency);
-      targetMidi = note.midi;
-      cents = note.cents;
-      stringIndex = nearestStringIndex(frequency);
-    } else {
-      let closest = null;
-      PRESETS[state.preset].midi.forEach((midi, index) => {
-        const delta = 1200 * Math.log2(frequency / frequencyForMidi(midi));
-        if (!closest || Math.abs(delta) < Math.abs(closest.cents)) {
-          closest = { midi, index, cents: delta };
-        }
-      });
-      targetMidi = closest.midi;
-      stringIndex = closest.index;
-      cents = closest.cents;
-      note = { note: noteForMidi(targetMidi) };
-    }
-
-    const observed = noteForFrequency(frequency);
-    const correctOctave = Math.floor(observed.midi / 12) === Math.floor(targetMidi / 12);
-    if (state.preset !== "chromatic" && !correctOctave && Math.abs(cents) > 70) {
-      inTuneSince = 0;
-      tunedSignaled = false;
-      ui.note.textContent = observed.note;
-      ui.separator.hidden = false;
-      ui.frequency.textContent = frequency.toFixed(1) + " Hz";
-      ui.cents.textContent = "--";
-      ui.instruction.textContent = "Confira a oitava";
-      ui.direction.textContent = "Harmônico detectado; toque a corda solta";
-      ui.signalState.textContent = "SINAL DE HARMÔNICO";
-      ui.meter.dataset.tunerState = "harmonic";
-      ui.meter.classList.toggle("is-listening", Boolean(stream));
-      setNeedle(0);
-      markDetectedString(null, false);
-      ui.note.removeAttribute("aria-label");
-      return;
-    }
-
-    const roundedCents = Math.round(cents);
-    const tunedNow = Math.abs(cents) <= 4;
-    if (tunedNow) {
-      if (!inTuneSince) inTuneSince = now;
-    } else {
-      inTuneSince = 0;
-      tunedSignaled = false;
-    }
-    const stable = tunedNow && now - inTuneSince >= 450;
-    if (stable && !tunedSignaled) {
-      tunedSignaled = true;
-      tunedPulse();
-    }
-
-    let tunerState;
-    let instruction;
-    if (cents <= -35) {
-      tunerState = "flat-strong";
-      instruction = "Aperte bem a corda ↑";
-    } else if (cents <= -10) {
-      tunerState = "flat";
-      instruction = "Aperte um pouco ↑";
-    } else if (cents < -4) {
-      tunerState = "flat-near";
-      instruction = "Quase lá, dê um toque para cima ↑";
-    } else if (cents <= 4) {
-      tunerState = "in-tune";
-      instruction = "Afinada! ✓";
-    } else if (cents <= 12) {
-      tunerState = "sharp-near";
-      instruction = "Quase lá, solte de leve ↓";
-    } else if (cents <= 35) {
-      tunerState = "sharp";
-      instruction = "Solte a corda ↓";
-    } else if (cents <= 70) {
-      tunerState = "sharp-strong";
-      instruction = "Solte bem a corda ↓";
-    } else if (correctOctave && confidence >= 0.85) {
-      tunerState = "sharp-danger";
-      instruction = "Afrouxe a corda agora senão pode quebrar! ⚠";
-    } else {
-      tunerState = "sharp-strong";
-      instruction = "Solte bem a corda ↓";
-    }
-
-    ui.note.textContent = note.note;
-    ui.separator.hidden = false;
-    ui.frequency.textContent = frequency.toFixed(1) + " Hz";
-    ui.cents.textContent = (roundedCents > 0 ? "+" : "") + roundedCents;
-    ui.instruction.textContent = instruction;
-    ui.direction.textContent = state.mode === "manual"
-      ? "Corda " + (6 - state.selected) + " · ajuste até o centro"
-      : state.preset === "chromatic"
-        ? "Cromático · corda mais próxima: " + (6 - stringIndex) + "ª"
-        : "Corda " + (6 - stringIndex) + " · " + (cents < 0 ? "grave" : cents > 0 ? "aguda" : "no tom");
-    ui.signalState.textContent = stable ? "AFINADA" : "SINAL DETECTADO";
-    ui.meter.dataset.tunerState = stable ? "in-tune" : tunerState;
-    ui.meter.classList.toggle("is-listening", Boolean(stream));
-    setNeedle(stable ? 0 : cents);
-    if (state.mode === "manual") markSelectedString(stable);
-    else markDetectedString(stringIndex, stable);
-    if (stable) ui.note.setAttribute("aria-label", note.note + ", afinada");
-    else ui.note.removeAttribute("aria-label");
+    let targetMidi, stringIndex, note, rawCents;
+    if (state.mode === "manual" && state.selected === null) return;
+    if (state.mode === "manual") { targetMidi = presetMidi(state.selected); stringIndex = state.selected; note = { note: noteForMidi(targetMidi) }; rawCents = 1200 * Math.log2(frequency / frequencyForMidi(targetMidi)); }
+    else if (state.preset === "chromatic") { note = noteForFrequency(frequency); targetMidi = note.midi; rawCents = note.cents; const candidate = nearestStringIndex(frequency); if (detectedStringIndex === null) { if (pendingStringIndex === candidate) pendingStringFrames++; else { pendingStringIndex = candidate; pendingStringFrames = 1; } if (pendingStringFrames >= 3) detectedStringIndex = candidate; } else if (candidate !== detectedStringIndex) { if (pendingStringIndex === candidate) pendingStringFrames++; else { pendingStringIndex = candidate; pendingStringFrames = 1; } if (pendingStringFrames >= 3) detectedStringIndex = candidate; } else { pendingStringFrames = 0; pendingStringIndex = null; } stringIndex = detectedStringIndex === null ? candidate : detectedStringIndex; }
+    else { let closest = null; PRESETS[state.preset].midi.forEach((midi,index) => { const delta = 1200 * Math.log2(frequency / frequencyForMidi(midi)); if (!closest || Math.abs(delta) < Math.abs(closest.cents)) closest = { midi,index,cents:delta }; }); const candidate = closest.index; if (detectedStringIndex === null) { if (pendingStringIndex === candidate) pendingStringFrames++; else { pendingStringIndex = candidate; pendingStringFrames = 1; } if (pendingStringFrames >= 3) detectedStringIndex = candidate; } else if (candidate !== detectedStringIndex) { if (pendingStringIndex === candidate) pendingStringFrames++; else { pendingStringIndex = candidate; pendingStringFrames = 1; } if (pendingStringFrames >= 3) detectedStringIndex = candidate; } else { pendingStringFrames = 0; pendingStringIndex = null; } stringIndex = detectedStringIndex === null ? candidate : detectedStringIndex; targetMidi = PRESETS[state.preset].midi[stringIndex]; note = { note: noteForMidi(targetMidi) }; rawCents = 1200 * Math.log2(frequency / frequencyForMidi(targetMidi)); }
+    if (state.mode === "auto" && detectedStringIndex === null) return;
+    const cents = updateOneEuro(rawCents, now); latestCents = Math.abs(cents) < .03 ? 0 : cents; frequency = frequencyForMidi(targetMidi) * Math.pow(2, cents / 1200);
+    const observed = noteForFrequency(frequency), correctOctave = Math.floor(observed.midi / 12) === Math.floor(targetMidi / 12);
+    if (state.preset !== "chromatic" && !correctOctave && Math.abs(cents) > 70) { inTuneSince = 0; tunedSignaled = false; ui.note.textContent = observed.note; ui.separator.hidden = false; ui.frequency.textContent = frequency.toFixed(1) + " Hz"; ui.cents.textContent = "--"; ui.instruction.textContent = "Confira a oitava"; ui.direction.textContent = "Harm\u00f4nico detectado; toque a corda solta"; ui.signalState.textContent = "SINAL DE HARM\u00d4NICO"; ui.meter.dataset.tunerState = "harmonic"; markDetectedString(null,false); drawTunerCanvas(now); return; }
+    const tunedNow = Math.abs(cents) <= 3.5; if (tunedNow) { if (!inTuneSince) inTuneSince = now; } else { inTuneSince = 0; tunedSignaled = false; } const stable = tunedNow && now - inTuneSince >= 400; if (stable && !tunedSignaled) { tunedSignaled = true; tunedPulse(); }
+    let tunerState, instruction; if (cents <= -35) { tunerState = "flat-strong"; instruction = "Aperte bem a corda \u2191"; } else if (cents <= -10) { tunerState = "flat"; instruction = "Aperte um pouco \u2191"; } else if (cents < -3.5) { tunerState = "flat-near"; instruction = "Quase l\u00e1, suba de leve \u2191"; } else if (cents <= 3.5) { tunerState = "in-tune"; instruction = "Afinada! \u2713"; } else if (cents <= 12) { tunerState = "sharp-near"; instruction = "Quase l\u00e1, solte de leve \u2193"; } else if (cents <= 35) { tunerState = "sharp"; instruction = "Solte a corda \u2193"; } else if (cents <= 70) { tunerState = "sharp-strong"; instruction = "Solte bem a corda \u2193"; } else if (correctOctave && confidence >= .86) { tunerState = "sharp-danger"; instruction = "Afrouxe a corda agora sen\u00e3o pode quebrar! \u26a0"; } else { tunerState = "sharp-strong"; instruction = "Solte bem a corda \u2193"; }
+    ui.note.textContent = note.note; ui.separator.hidden = false; ui.frequency.textContent = frequency.toFixed(1) + " Hz"; ui.cents.textContent = (cents > 0 ? "+" : "") + cents.toFixed(1) + " c"; ui.instruction.textContent = instruction;
+    ui.direction.textContent = state.mode === "manual" ? "Corda " + (6-state.selected) + " \u00b7 ajuste at\u00e9 o centro" : state.preset === "chromatic" ? "Crom\u00e1tico \u00b7 corda mais pr\u00f3xima: " + (6-stringIndex) + "\u00aa" : "Corda " + (6-stringIndex) + " \u00b7 " + (cents < 0 ? "grave" : cents > 0 ? "aguda" : "no tom");
+    ui.signalState.textContent = stable ? "AFINADA" : "SINAL DETECTADO"; ui.meter.dataset.tunerState = stable ? "in-tune" : tunerState; if (state.mode === "manual") markSelectedString(stable); else markDetectedString(stringIndex,stable); if (stable) ui.note.setAttribute("aria-label",note.note+", afinada"); else ui.note.removeAttribute("aria-label");
+    centsHistory.push({ time: now, cents }); while (centsHistory.length && now - centsHistory[0].time > 2200) centsHistory.shift();
   }
-
-  function yinFrequency(data, sampleRate) {
-    const size = data.length;
-    const minTau = Math.max(2, Math.floor(sampleRate / 1000));
-    const maxTau = Math.min(Math.floor(sampleRate / 65), Math.floor(size / 2) - 1);
-    if (maxTau <= minTau) return null;
-    let cumulative = 0;
-    for (let tau = minTau; tau <= maxTau; tau++) {
-      let difference = 0;
-      const limit = size - maxTau;
-      for (let i = 0; i < limit; i++) {
-        const delta = data[i] - data[i + tau];
-        difference += delta * delta;
-      }
-      cumulative += difference;
-      differenceBuffer[tau] = cumulative > 0 ? difference * tau / cumulative : 1;
-    }
-    let bestTau = -1;
-    for (let tau = minTau; tau <= maxTau; tau++) {
-      if (differenceBuffer[tau] < 0.14) {
-        while (tau < maxTau && differenceBuffer[tau + 1] < differenceBuffer[tau]) tau++;
-        bestTau = tau;
-        break;
-      }
-    }
-    if (bestTau < 0) {
-      let bestValue = 0.3;
-      for (let tau = minTau; tau <= maxTau; tau++) {
-        if (differenceBuffer[tau] < bestValue) {
-          bestValue = differenceBuffer[tau];
-          bestTau = tau;
-        }
-      }
-    }
-    if (bestTau < 0) return null;
-    const confidence = 1 - differenceBuffer[bestTau];
-    if (confidence < 0.62) return null;
-    const before = differenceBuffer[Math.max(minTau, bestTau - 1)];
-    const center = differenceBuffer[bestTau];
-    const after = differenceBuffer[Math.min(maxTau, bestTau + 1)];
-    const denominator = 2 * (before - 2 * center + after);
-    const adjustment = denominator ? (before - after) / denominator : 0;
-    const period = bestTau + Math.max(-0.5, Math.min(0.5, adjustment));
-    return period > 0 ? { frequency: sampleRate / period, confidence } : null;
+  function processPitchFrame(frame, now) {
+    if (!stream || !frame || frame.length < analysisWindowSize) return;
+    let sum = 0; for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i]; signalRms = Math.sqrt(sum / frame.length);
+    if (!noiseCalibrationStarted) { noiseCalibrationStarted = now; noiseSamples = []; }
+    if (now - noiseCalibrationStarted <= 350) { noiseSamples.push(signalRms); if (noiseSamples.length > 32) noiseSamples.shift(); if (now - noiseCalibrationStarted >= 340 && noiseSamples.length) { const sorted = noiseSamples.slice().sort((a,b)=>a-b); noiseFloor = Math.max(.00015, sorted[Math.floor((sorted.length-1)*.22)]); } } else if (signalRms < noiseFloor * 2.4) noiseFloor = noiseFloor * .995 + signalRms * .005;
+    const settings = sensitivitySettings(), gate = Math.max(settings.minRms, noiseFloor * 2.4);
+    if (previousRms > .0008 && signalRms > previousRms * 2.5) attackIgnoreUntil = now + 35; previousRms = signalRms;
+    if (signalRms < gate || now < attackIgnoreUntil) { if (signalRms < gate && now - lastPitchAt > 350 && ui.note.textContent !== "--") resetReading("Toque uma corda para continuar"); return; }
+    const octaveReferences = (PRESETS[state.preset].midi || PRESETS.standard.midi).map(midi => frequencyForMidi(midi));
+    const reading = mpmFrequency(frame, audioContext.sampleRate, state.preset === "chromatic" ? .85 : .88, settings.clarity, octaveReferences);
+    if (!reading || reading.frequency < 55 || reading.frequency > 1100) { if (now-lastPitchAt>600 && ui.note.textContent!=="--") resetReading("Sinal fraco. Toque uma corda isolada."); return; }
+    signalRms = Math.sqrt(sum / frame.length); lastPitchAt = now; smoothedFrequency = reading.frequency; ui.quality.textContent = "CLAREZA " + Math.round(reading.confidence * 100) + "%"; ui.quality.style.setProperty("--quality", Math.round(reading.confidence * 100) + "%"); if (ui.qualityBar) ui.qualityBar.style.width = Math.round(reading.confidence * 100) + "%"; updatePitchDisplay(reading.frequency, now, reading.confidence);
   }
-
-  function median(values) {
-    const ordered = values.slice().sort((a, b) => a - b);
-    return ordered[Math.floor(ordered.length / 2)];
+  function processAudioFrame(now) {
+    if (!stream) { animationFrame = 0; return; } animationFrame = requestAnimationFrame(processAudioFrame); updateStringVibration(now); drawTunerCanvas(now);
+    if (!analyser || now - lastCaptureAt < 20) return; lastCaptureAt = now; analyser.getFloatTimeDomainData(fallbackBuffer); const start = Math.max(0, fallbackBuffer.length - analysisWindowSize); sampleBuffer.set(fallbackBuffer.subarray(start, start + analysisWindowSize)); processPitchFrame(sampleBuffer, now);
   }
-
   function updateStringVibration(now) {
     const referenceActive = referenceSounds.size > 0;
     const amplitude = Math.min(1.6, signalRms * 85 || (referenceActive ? 0.55 : 0));
@@ -653,54 +583,6 @@
       const offset = active && (stream && signalRms > 0 || referenceActive) ? Math.sin(phase) * amplitude : 0;
       path.setAttribute("transform", "translate(" + offset.toFixed(2) + " 0)");
     });
-  }
-
-  function processAudioFrame(now) {
-    if (!analyser || !stream) {
-      animationFrame = 0;
-      return;
-    }
-    animationFrame = requestAnimationFrame(processAudioFrame);
-    updateStringVibration(now);
-    if (now - lastAnalysisAt < 48) return;
-    lastAnalysisAt = now;
-    analyser.getFloatTimeDomainData(sampleBuffer);
-    let sum = 0;
-    let mean = 0;
-    for (let i = 0; i < sampleBuffer.length; i++) {
-      const value = sampleBuffer[i];
-      sum += value * value;
-      mean += value;
-    }
-    signalRms = Math.sqrt(sum / sampleBuffer.length);
-    if (signalRms < 0.0045) {
-      signalRms = 0;
-      if (now - lastPitchAt > 350 && ui.note.textContent !== "—") {
-        resetReading("Toque uma corda para continuar");
-      }
-      return;
-    }
-    mean /= sampleBuffer.length;
-    for (let i = 0; i < decimatedBuffer.length; i++) {
-      decimatedBuffer[i] = sampleBuffer[i * 2] - mean;
-    }
-    const reading = yinFrequency(decimatedBuffer, audioContext.sampleRate / 2);
-    if (!reading || reading.frequency < 55 || reading.frequency > 1100) {
-      if (now - lastPitchAt > 600 && ui.note.textContent !== "—") resetReading("Sinal fraco. Toque uma corda isolada.");
-      return;
-    }
-    if (smoothedFrequency && Math.abs(reading.frequency / smoothedFrequency - 1) > 0.38) {
-      pitchHistory.length = 0;
-      smoothedFrequency = 0;
-      inTuneSince = 0;
-      tunedSignaled = false;
-    }
-    pitchHistory.push(reading.frequency);
-    if (pitchHistory.length > 5) pitchHistory.shift();
-    const filtered = median(pitchHistory);
-    smoothedFrequency = smoothedFrequency ? smoothedFrequency * 0.68 + filtered * 0.32 : filtered;
-    lastPitchAt = now;
-    updatePitchDisplay(smoothedFrequency, now, reading.confidence);
   }
 
   async function requestWakeLockForTuner(token) {
@@ -746,14 +628,10 @@
     if (stream) stream.getTracks().forEach(track => track.stop());
     stream = null;
     window.CifraAudio.setSessionType("auto");
-    if (source) {
-      source.disconnect();
-      source = null;
-    }
-    if (analyser) {
-      analyser.disconnect();
-      analyser = null;
-    }
+    if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; }
+    if (silentGain) { silentGain.disconnect(); silentGain = null; }
+    if (source) { source.disconnect(); source = null; }
+    if (analyser) { try { analyser.disconnect(); } catch (_) {} analyser = null; } filters.forEach(filter => { try { filter.disconnect(); } catch (_) {} }); filters = []; fallbackBuffer = null; workletRing = null;
     releaseWakeLock();
     signalRms = 0;
     stringPaths.forEach(path => path.removeAttribute("transform"));
@@ -773,67 +651,31 @@
 
   async function startMic() {
     const mediaDevices = navigator.mediaDevices;
-    if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function") {
-      setStatus("[etapa:suporte] Contexto inseguro ou API indispon\u00edvel (" + location.protocol + ")", true);
-      return;
-    }
-    const token = ++generation;
-    updateMicButton(true);
-    setStatus("Aguardando permiss\u00e3o do microfone...", false);
+    if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function") { setStatus("[etapa:suporte] Contexto inseguro ou API indispon\u00edvel (" + location.protocol + ")", true); return; }
+    const token = ++generation; updateMicButton(true); setStatus("Aguardando permiss\u00e3o do microfone...", false);
     const reportError = (stage, error) => {
-      if (token !== generation) return;
-      if (stream) stream.getTracks().forEach(track => track.stop());
-      stream = null;
-      if (source) { source.disconnect(); source = null; }
-      if (analyser) { analyser.disconnect(); analyser = null; }
-      if (audioContext && audioContext.state !== "closed") audioContext.close().catch(() => {});
-      audioContext = null;
-      window.CifraAudio.setSessionType("auto");
-      updateMicButton(false);
-      const detail = (error && error.name || "Error") + ": " + (error && error.message || String(error));
-      console.warn("[etapa:" + stage + "] " + detail, error);
-      resetReading("Use o modo manual ou tente ativar novamente");
-      setStatus("[etapa:" + stage + "] " + detail, true);
-      ui.signalState.textContent = "MICROFONE INDISPON\u00cdVEL";
+      if (token !== generation) return; if (stream) stream.getTracks().forEach(track => track.stop()); stream = null;
+      if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; } if (silentGain) { silentGain.disconnect(); silentGain = null; }
+      if (source) { source.disconnect(); source = null; } if (analyser) { try { analyser.disconnect(); } catch (_) {} analyser = null; } filters.forEach(filter => { try { filter.disconnect(); } catch (_) {} }); filters = []; fallbackBuffer = null; workletRing = null;
+      if (audioContext && audioContext.state !== "closed") audioContext.close().catch(() => {}); audioContext = null; window.CifraAudio.setSessionType("auto"); updateMicButton(false);
+      const detail = (error && error.name || "Error") + ": " + (error && error.message || String(error)); console.warn("[etapa:" + stage + "] " + detail, error); resetReading("Use o modo manual ou tente ativar novamente"); setStatus("[etapa:" + stage + "] " + detail, true); ui.signalState.textContent = "MICROFONE INDISPON\u00cdVEL";
     };
-    if ("audioSession" in navigator) {
-      try {
-        const configured = window.CifraAudio.setSessionType("play-and-record");
-        if (!configured && navigator.audioSession.type !== "play-and-record") throw new Error("Nao foi possivel configurar play-and-record.");
-      } catch (error) { reportError("audioSession", error); return; }
-    }
+    try { if ("audioSession" in navigator) { const configured = window.CifraAudio.setSessionType("play-and-record"); if (!configured && navigator.audioSession.type !== "play-and-record") throw new Error("N\u00e3o foi poss\u00edvel configurar play-and-record."); } }
+    catch (error) { reportError("audioSession", error); return; }
     let requestedStream;
+    try { requestedStream = await mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    catch (_) { if (token !== generation) return; try { requestedStream = await mediaDevices.getUserMedia({ audio: true }); } catch (error) { reportError("getUserMedia", error); return; } }
+    if (token !== generation || !root.isConnected || root.classList.contains("hidden")) { requestedStream.getTracks().forEach(track => track.stop()); return; } stream = requestedStream;
     try {
-      requestedStream = await mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    } catch (_) {
-      try { requestedStream = await mediaDevices.getUserMedia({ audio: true }); }
-      catch (error) { reportError("getUserMedia", error); return; }
-    }
-    if (token !== generation || !root.isConnected || root.classList.contains("hidden")) { requestedStream.getTracks().forEach(track => track.stop()); return; }
-    stream = requestedStream;
-    try {
-      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextConstructor) throw new Error("Web Audio API indispon\u00edvel.");
-      const context = getAudioContext();
-      if (context.state === "suspended") await context.resume();
-      if (token !== generation) return;
-      source = context.createMediaStreamSource(stream);
-      analyser = context.createAnalyser();
-      analyser.fftSize = 4096;
-      analyser.smoothingTimeConstant = 0;
-      source.connect(analyser);
-      sampleBuffer = new Float32Array(analyser.fftSize);
-      decimatedBuffer = new Float32Array(analyser.fftSize / 2);
-      differenceBuffer = new Float32Array(Math.floor(context.sampleRate / 2 / 65) + 2);
-      lastAnalysisAt = 0;
-      lastPitchAt = 0;
-      updateMicButton(true);
-      setStatus("Microfone ativo. Toque uma corda isolada para melhor precis\u00e3o.", false);
-      ui.signalState.textContent = "MICROFONE ATIVO";
-      ui.meter.classList.add("is-listening");
-      requestWakeLockForTuner(token);
-      animationFrame = requestAnimationFrame(processAudioFrame);
-    } catch (error) { reportError("audioCtx", error); }
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext; if (!AudioContextConstructor) throw new Error("Web Audio API indispon\u00edvel.");
+      const context = getAudioContext(); if (context.state === "suspended") await context.resume(); const sampleRate = context.sampleRate; analysisWindowSize = sampleRate >= 48000 ? 6144 : 4096; sampleBuffer = new Float32Array(analysisWindowSize);
+      source = context.createMediaStreamSource(stream); const highPass = context.createBiquadFilter(); highPass.type = "highpass"; highPass.frequency.value = 60; highPass.Q.value = .707;
+      const manualHighPass = context.createBiquadFilter(); manualHighPass.type = "highpass"; manualHighPass.frequency.value = 60; manualHighPass.Q.value = .707; const lowPass = context.createBiquadFilter(); lowPass.type = "lowpass"; lowPass.frequency.value = 1100; lowPass.Q.value = .707; filters = [highPass,manualHighPass,lowPass]; updateFilterTargets(); source.connect(highPass); highPass.connect(manualHighPass); manualHighPass.connect(lowPass);
+      let useWorklet = false;
+      if (context.audioWorklet && typeof window.AudioWorkletNode === "function") { try { await context.audioWorklet.addModule(new URL("./js/tuner-worklet.js", location.href)); workletNode = new AudioWorkletNode(context,"cifracheck-tuner-capture",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],processorOptions:{frameSize:analysisWindowSize,hopSize:1024}}); silentGain=context.createGain(); silentGain.gain.value=0; workletRing=new Float32Array(analysisWindowSize); workletWriteIndex=0; workletSamplesSeen=0; workletNode.port.onmessage=event=>{ if(token!==generation||!stream)return; const chunk=event.data; for(let i=0;i<chunk.length;i++){workletRing[workletWriteIndex]=chunk[i];workletWriteIndex=(workletWriteIndex+1)%analysisWindowSize;workletSamplesSeen++;} if(workletSamplesSeen>=analysisWindowSize){const frame=new Float32Array(analysisWindowSize),tail=analysisWindowSize-workletWriteIndex;frame.set(workletRing.subarray(workletWriteIndex),0);if(workletWriteIndex)frame.set(workletRing.subarray(0,workletWriteIndex),tail);processPitchFrame(frame,performance.now());}}; lowPass.connect(workletNode); workletNode.connect(silentGain); silentGain.connect(context.destination); useWorklet=true; } catch (workletError) { console.warn("AudioWorklet indispon?vel; usando AnalyserNode:",workletError); if (workletNode) { workletNode.disconnect(); workletNode=null; } if (silentGain) { silentGain.disconnect(); silentGain=null; } } }
+      if (!useWorklet) { analyser=context.createAnalyser(); analyser.fftSize=8192; analyser.smoothingTimeConstant=0; fallbackBuffer=new Float32Array(analyser.fftSize); lowPass.connect(analyser); }
+      noiseCalibrationStarted=performance.now(); noiseSamples=[]; noiseFloor=.001; previousRms=0; attackIgnoreUntil=0; oneEuro={value:0,derivative:0,time:0}; lastCaptureAt=0; lastPitchAt=0; updateMicButton(true); setStatus("Microfone ativo. Toque uma corda isolada para melhor precis\u00e3o.",false); ui.signalState.textContent=useWorklet?"AUDIOWORKLET \u00b7 1024 AMOSTRAS":"ANALYSER \u00b7 8192 AMOSTRAS"; ui.meter.classList.add("is-listening"); requestWakeLockForTuner(token); animationFrame=requestAnimationFrame(processAudioFrame);
+    } catch (error) { reportError("audioCtx",error); }
   }
 
   function closeTuningSheet() {
@@ -850,8 +692,9 @@
     root.classList.remove("tuner-tuned-pulse");
   }
 
-  makeTickScale();
+  resizeTunerCanvas();
   updatePresetLabel();
+  ui.sensitivity.value = state.sensitivity;
   ui.a4Range.value = String(state.a4);
   ui.a4Output.value = state.a4.toFixed(1).replace(/\.0$/, "") + " Hz";
   ui.signalToggle.checked = state.signal;
@@ -877,8 +720,10 @@
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !ui.sheet.classList.contains("hidden")) closeTuningSheet();
   });
+  ui.sensitivity.addEventListener("change", () => { state.sensitivity = ui.sensitivity.value; savePreferences(); resetReading("Sensibilidade atualizada"); });
   ui.a4Range.addEventListener("input", () => {
     state.a4 = Number(ui.a4Range.value);
+    updateFilterTargets();
     ui.a4Output.value = state.a4.toFixed(1).replace(/\.0$/, "") + " Hz";
     updatePresetLabel();
     resetReading("Toque uma corda para continuar");
@@ -903,7 +748,7 @@
   });
   window.addEventListener("pagehide", stop);
   new MutationObserver(() => {
-    if (root.classList.contains("hidden") && (stream || audioContext || wakeLock || referenceSounds.size)) stop();
+    if (root.classList.contains("hidden") && (stream || audioContext || wakeLock || referenceSounds.size || ui.micToggle.classList.contains("is-listening"))) stop();
   }).observe(root, { attributes: true, attributeFilter: ["class"] });
 
   window.GuitarTuner = { stop };
