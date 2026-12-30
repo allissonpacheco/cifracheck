@@ -749,10 +749,10 @@ async function exportBackup() {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
     a.download = "cifracheck-backup-" + new Date().toISOString().slice(0,10) + ".json";
     a.click(); URL.revokeObjectURL(a.href);
-    toast("Backup JSON exportado com cifras, playlists e guias de ?udio locais.");
+    toast("Backup JSON exportado com cifras, playlists e guias de áudio locais.");
   } catch (error) {
     console.error("Falha exportando backup:", error);
-    toast("Backup interrompido: n?o foi poss?vel incluir todos os guias de ?udio locais.");
+    toast("Backup interrompido: não foi possível incluir todos os guias de áudio locais.");
   }
 }
 
@@ -804,8 +804,8 @@ document.getElementById("file-import").addEventListener("change", e => {
       saveState(); renderSidebar(); renderEditor(); renderAudit();
       if (window.RepertoireManager) window.RepertoireManager.refresh();
       toast(Array.isArray(data.audioGuides)
-        ? "Backup importado; " + restoredGuides + " guia(s) de ?udio restaurado(s)."
-        : "Backup importado. Este JSON n?o cont?m guias locais de ?udio.");
+        ? "Backup importado; " + restoredGuides + " guia(s) de áudio restaurado(s)."
+        : "Backup importado. Este JSON não contém guias locais de áudio.");
     } catch (err) {
       toast("Erro ao ler JSON de backup.");
     }

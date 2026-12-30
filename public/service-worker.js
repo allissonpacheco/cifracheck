@@ -1,5 +1,5 @@
 "use strict";
-const CACHE_NAME = "cifracheck-shell-v9";
+const CACHE_NAME = "cifracheck-shell-v10";
 const APP_SHELL = [
   "./app-icon.svg",
   "./apple-touch-icon.png",
@@ -19,7 +19,8 @@ const APP_SHELL = [
   "./styles/theme.css",
   "./styles/tuner.css",
   "./styles/views.css",
-  "./js/tuner-worklet.js"
+  "./js/tuner-worklet.js",
+  "./service-worker.js"
 ];
 self.addEventListener("install", event => { self.skipWaiting(); event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL))); });
 self.addEventListener("activate", event => { event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim())); });
