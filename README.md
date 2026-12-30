@@ -1,22 +1,22 @@
 # Cifracheck
 
-Aplica??o est?tica offline para cifras, playlists, palco e afinador.
+Aplicação estática offline para cifras, playlists, palco e afinador.
 
 ## Rodar localmente
 
-    node serve.js
+```powershell
+node serve.js
+```
 
-Abra http://127.0.0.1:8000/.
+Abra <http://127.0.0.1:8000/>.
 
 ## Estrutura
 
-- public/index.html: marca??o e refer?ncias aos estilos e ao m?dulo de entrada.
-- public/js/: carregamento dos dados, ?udio, acordes e inicializa??o sequencial dos controladores existentes.
-- public/data/: cat?logo base e dados locais da resenha.
-- public/service-worker.js: PWA com cache v8.
-
-Os controladores cl?ssicos s?o carregados em sequ?ncia para conservar a ordem e o estado compartilhado do app legado durante a migra??o para m?dulos ES.
+- `public/index.html`: marcação e referências aos estilos e ao módulo de entrada.
+- `public/js/`: dados, áudio, acordes, afinador e controladores do aplicativo.
+- `public/data/`: catálogo base e dados locais da resenha.
+- `public/service-worker.js`: PWA com cache v9.
 
 ## Cloudflare Pages
 
-Publique a pasta public/ como diret?rio de sa?da. N?o h? comando de build nem depend?ncias npm.
+Publique a pasta `public/` como diretório de saída. Não há comando de build nem dependências npm.
