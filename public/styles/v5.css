@@ -84,6 +84,8 @@ body.manager-stage-active .thumb-bar {border-radius:999px;height:54px;align-item
 .v5-tool-icon {display:grid;place-items:center;width:44px;height:44px;border-radius:15px;color:var(--accent);background:var(--accent-dim)}
 .v5-tool-icon svg {width:25px;height:25px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
 .v5-tool-tile strong {font-size:16px;font-weight:750;letter-spacing:-.02em}.v5-tool-tile small {color:var(--text-muted);line-height:1.4;font-size:12px}
+.v5-tool-panel {scroll-margin-top:calc(80px + env(safe-area-inset-top));}
+#manager-tools-view:has(#v5-tool-grid.hidden) .v5-tools-intro {display:none;}
 .v5-tool-panel,.v5-classic-tools {border-radius:24px;border:1px solid var(--border);background:var(--surface);padding:20px;margin:16px 0;min-width:0}
 .v5-tool-panel h2 {font-size:25px;letter-spacing:-.035em;margin:10px 0}.v5-tool-panel p {font-size:13px;line-height:1.5;color:var(--text-muted)}
 .v5-panel-header {display:flex;justify-content:space-between;align-items:center;gap:12px;}
@@ -116,7 +118,7 @@ body.manager-stage-active .thumb-bar {border-radius:999px;height:54px;align-item
 .v5-classic-tools .manager-tools-list {margin-top:16px;}
 @keyframes v5-enter {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 .manager-view:not(.hidden) {animation:v5-enter .26s ease-out both}
-@media (min-width:1024px){.global-nav {inset:12px auto 12px 10px;border-radius:24px;border:1px solid var(--border);height:auto;box-shadow:var(--v5-glow);width:58px;padding-inline:5px;}body.nav-expanded .global-nav{width:204px;} .global-header{left:76px}body.nav-expanded .global-header{left:224px}}
+@media (min-width:1024px){.global-nav {inset:12px auto 12px 10px;border-radius:24px;border:1px solid var(--border);height:auto;box-shadow:var(--v5-glow);width:58px;padding-inline:5px;}body.nav-expanded .global-nav{width:204px;}body.manager-stage-active:not(.playlist-playing) .thumb-bar{bottom:16px;} .global-header{left:76px}body.nav-expanded .global-header{left:224px}}
 @media (max-width:1023px){
  .global-header {height:calc(58px + env(safe-area-inset-top));padding-inline:16px;}
  body.manager-home-active #app-home-screen {padding:calc(78px + env(safe-area-inset-top)) 15px calc(100px + env(safe-area-inset-bottom));}
@@ -128,7 +130,8 @@ body.manager-stage-active .thumb-bar {border-radius:999px;height:54px;align-item
  body.manager-stage-active .app-shell,body.manager-tools-active .app-shell {padding-top:calc(58px + env(safe-area-inset-top))}
  body.manager-stage-active .workspace {padding:50px 10px calc(155px + env(safe-area-inset-bottom))!important;}
  body.manager-stage-active .stage-toolbar {top:calc(58px + env(safe-area-inset-top));min-height:46px;}
- body.manager-stage-active .thumb-bar {bottom:calc(83px + env(safe-area-inset-bottom));width:calc(100vw - 24px);}
+ body.manager-stage-active .thumb-bar,body.manager-stage-active:not(.playlist-playing) .thumb-bar {bottom:calc(85px + env(safe-area-inset-bottom));width:calc(100vw - 24px);}
+ body.manager-stage-active:not(.playlist-playing) .workspace{padding-bottom:calc(165px + env(safe-area-inset-bottom))!important;}
  .stage-card {margin-top:3px;padding:12px;}
  body.manager-home-active.manager-tuner-active #app-home-screen{padding-top:calc(67px + env(safe-area-inset-top));padding-bottom:calc(87px + env(safe-area-inset-bottom));overflow-y:auto;}
  body.manager-home-active.manager-tuner-active .tuner-screen{height:calc(100dvh - 154px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:450px;}

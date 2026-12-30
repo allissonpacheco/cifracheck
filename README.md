@@ -24,7 +24,7 @@ Os testes verificam as funções teóricas isoladas, a integridade do shell da P
 - `public/js/`: estado, acordes, áudio, afinador e controladores; `v5-tools.js` contém a central de ferramentas.
 - `public/styles/v5.css`: camada de identidade visual V5.
 - `public/data/`: catálogo e dados iniciais; não alterados pela V5.
-- `public/manifest.webmanifest` e `public/service-worker.js`: instalação e cache offline v14.
+- `public/manifest.webmanifest` e `public/service-worker.js`: instalação e cache offline v15.
 
 ## Publicação
 
