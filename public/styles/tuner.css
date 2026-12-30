@@ -781,3 +781,69 @@
 .tuner-sensitivity-setting select { min-width: 112px; min-height: 36px; padding: 5px 9px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-solid); color: var(--text); font: 650 11px var(--sans); }
 body.theme-paper .tuner-sensitivity-setting select { background: #fff; }
 @media (max-width: 430px) { .tuner-track-core { height: 82px; min-height: 82px; } .tuner-quality-meter { width: 30px; } }
+
+/* v12: keep tuner readout complete and the acoustic controls tappable. */
+.tuner-screen { overflow: visible; }
+.tuner-meter-panel {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  grid-template-rows: auto 78px auto auto;
+  gap: 5px;
+}
+.tuner-meter-topline { min-height: 14px; }
+.tuner-mode-caption {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--accent);
+  font: 750 8px var(--mono);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.tuner-meter-scale, .tuner-track-core { height: 78px; min-height: 78px; }
+.tuner-readout { min-height: 0; overflow: visible; gap: 4px; }
+.tuner-note-line, .tuner-meter-guidance { min-height: 0; overflow: visible; }
+.tuner-meter-guidance { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; }
+.tuner-meter-guidance strong, .tuner-meter-guidance span {
+  overflow: visible;
+  max-width: 100%;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.25;
+}
+.tuner-meter-guidance span { flex: 1 1 100%; }
+.tuner-diagnostic { display: flex; min-width: 0; min-height: 8px; align-items: center; gap: 7px; color: var(--text-muted); font: 650 8px var(--mono); line-height: 1.2; }
+.tuner-diagnostic > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tuner-diagnostic-meter { display: block; flex: 0 0 38px; height: 4px; overflow: hidden; border-radius: 99px; background: var(--border-strong); }
+.tuner-diagnostic-meter i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--ok); transition: width .08s linear; }
+.tuner-string-option { display: flex; width: 100%; height: auto; flex-direction: column; align-items: center; justify-items: initial; gap: 3px; }
+.tuner-string-option > .tuner-string-button { position: relative; inset: auto; flex: 0 0 var(--tuner-button-size); transform: none; }
+.tuner-string-list-left .tuner-string-option > .tuner-string-button,
+.tuner-string-list-right .tuner-string-option > .tuner-string-button { transform: none; }
+.tuner-string-option > small,
+.tuner-string-list-left .tuner-string-option > small,
+.tuner-string-list-right .tuner-string-option > small { position: static; inset: auto; line-height: 1; text-align: center; }
+.tuner-controls, .tuner-mic-button, .tuner-reference-button, .tuner-auto-toggle, .tuner-string-button { position: relative; z-index: 8; }
+.tuner-mic-button { background: rgba(11, 22, 40, .94); border-color: rgba(147,167,198,.42); color: #f4f7fb; box-shadow: 0 4px 14px rgba(0,0,0,.28); }
+.tuner-mic-button.is-listening { background: rgba(11, 22, 40, .96); border-color: rgba(52,211,153,.62); color: #61e6b0; }
+.tuner-auto-toggle { background: #202c3e; border-color: #475569; color: var(--text-muted); }
+.tuner-auto-toggle i { background: #64748b; }
+.tuner-auto-toggle.active { background: rgba(52,211,153,.14); border-color: rgba(52,211,153,.68); color: #34d399; }
+.tuner-auto-toggle.active i { background: #34d399; }
+.tuner-instrument-area { overflow: visible; }
+body.theme-paper .tuner-mic-button { background: rgba(255,255,255,.95); border-color: rgba(71,85,105,.4); color: #132033; box-shadow: 0 4px 14px rgba(15,23,42,.16); }
+body.theme-paper .tuner-mic-button.is-listening { background: rgba(255,255,255,.97); color: #07875d; }
+body.theme-paper .tuner-auto-toggle { background: #e2e8f0; border-color: #94a3b8; color: #475569; }
+body.theme-paper .tuner-auto-toggle i { background: #64748b; }
+body.theme-paper .tuner-auto-toggle.active { background: rgba(16,185,129,.12); border-color: #10b981; color: #07875d; }
+body.theme-paper .tuner-auto-toggle.active i { background: #10b981; }
+@media (max-width: 430px) {
+  .tuner-meter-panel { grid-template-rows: auto 78px auto auto; padding: 7px 9px 6px; }
+  .tuner-meter-scale, .tuner-track-core { height: 78px; min-height: 78px; }
+  .tuner-meter-guidance strong { font-size: 8.5px; }
+  .tuner-meter-guidance span { font-size: 7.5px; }
+}

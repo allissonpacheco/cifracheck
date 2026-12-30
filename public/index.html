@@ -283,6 +283,7 @@
       <section class="tuner-meter-panel" aria-label="Leitura de afinação">
         <div class="tuner-meter-topline">
           <span id="tuner-signal-state">PRONTO PARA AFINAR</span>
+          <span id="tuner-mode-caption" class="tuner-mode-caption">AUTO</span>
           <span class="tuner-meter-live-dot" aria-hidden="true"></span><span id="tuner-quality-label" class="tuner-quality-label">CLAREZA --%</span><span class="tuner-quality-meter" aria-hidden="true"><i id="tuner-quality-bar"></i></span>
         </div>
         <span id="tuner-cents" class="tuner-cents-pill" aria-live="polite">--</span>
@@ -297,6 +298,10 @@
             <strong id="tuner-instruction"></strong>
             <span id="tuner-direction">Toque uma corda ou ative o microfone</span>
           </div>
+        </div>
+        <div class="tuner-diagnostic" aria-live="off">
+          <span id="tuner-diagnostic-label">Analyser · suspended · RMS 0.000</span>
+          <span class="tuner-diagnostic-meter" aria-hidden="true"><i id="tuner-diagnostic-level"></i></span>
         </div>
       </section>
 
@@ -530,7 +535,7 @@
       </div>
       <button type="button" class="settings-gps-button" id="settings-weather-gps">Usar minha localização</button>
     </div>
-    <div class="settings-info"><strong>Sobre o Caderno</strong><span id="settings-song-count">54 músicas · funciona offline neste aparelho</span><small class="build-version">v11</small></div>
+    <div class="settings-info"><strong>Sobre o Caderno</strong><span id="settings-song-count">54 músicas · funciona offline neste aparelho</span><small class="build-version">v12</small></div>
   </section>
 </div>
 

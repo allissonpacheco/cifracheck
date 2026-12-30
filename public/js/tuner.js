@@ -58,6 +58,9 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     direction: document.getElementById("tuner-direction"),
     signalState: document.getElementById("tuner-signal-state"),
     status: document.getElementById("tuner-status"),
+    diagnostic: document.getElementById("tuner-diagnostic-label"),
+    diagnosticLevel: document.getElementById("tuner-diagnostic-level"),
+    modeCaption: document.getElementById("tuner-mode-caption"),
     micToggle: document.getElementById("tuner-mic-toggle"),
     autoToggle: document.getElementById("tuner-auto-toggle"),
     referenceToggle: document.getElementById("tuner-reference-toggle"),
@@ -75,6 +78,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     }
   })();
   function setAudioSessionType(type) {
+    if (type === "playback" && "audioSession" in navigator && navigator.audioSession && navigator.audioSession.type === "play-and-record") return false;
     const helper = window.CifraAudio && window.CifraAudio.setSessionType;
     if (typeof helper === "function") return helper(type);
     if (!("audioSession" in navigator) || !navigator.audioSession) return false;
@@ -134,6 +138,9 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   let generation = 0;
   let referenceRequest = 0;
   let signalRms = 0;
+  let captureEngine = "Analyser";
+  let watchdogTimer = 0;
+  let lastWorkletFrameAt = 0;
   const pitchHistory = [];
   const centsHistory = [];
   const referenceSounds = new Set();
@@ -233,11 +240,6 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextConstructor) throw new Error("Este navegador não oferece áudio local.");
     audioContext = new AudioContextConstructor();
-    try {
-      setAudioSessionType("playback");
-    } catch (error) {
-      console.warn("Não foi possível ajustar a sessão de áudio:", error);
-    }
     return audioContext;
   }
 
@@ -267,8 +269,18 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   function updateOneEuro(value, now) {
     if (!oneEuro.time) { oneEuro = { value, derivative: 0, time: now }; return value; } const dt = Math.max(.001, Math.min(.1, (now - oneEuro.time) / 1000)); const alpha = cutoff => 1 / (1 + (1 / (2 * Math.PI * cutoff)) / dt); const derivative = (value - oneEuro.value) / dt; oneEuro.derivative += alpha(1) * (derivative - oneEuro.derivative); const cutoff = 1.1 + .09 * Math.abs(oneEuro.derivative); oneEuro.value += alpha(cutoff) * (value - oneEuro.value); oneEuro.time = now; return oneEuro.value;
   }
-  function sensitivitySettings() { return state.sensitivity === "studio" ? { minRms: .0010, clarity: .76 } : state.sensitivity === "stage" ? { minRms: .0055, clarity: .86 } : { minRms: .0020, clarity: .81 }; }
-  function updateFilterTargets() { if (filters.length < 3) return; const target = state.mode === "manual" && state.selected !== null ? frequencyForMidi(presetMidi(state.selected)) : 0; filters[1].frequency.value = target ? Math.max(60, target * .60) : 60; filters[2].frequency.value = target ? Math.min(1100, target * 2.15) : 1100; }
+  function sensitivitySettings() { return state.sensitivity === "studio" ? { minRms: .0004, clarity: .72 } : state.sensitivity === "stage" ? { minRms: .0025, clarity: .80 } : { minRms: .0008, clarity: .75 }; }
+  function updateFilterTargets() { if (filters.length < 2) return; filters[0].frequency.value = 55; filters[1].frequency.value = 1400; }
+  function updateModeCaption() {
+    if (!ui.modeCaption) return;
+    if (state.mode !== "manual") { ui.modeCaption.textContent = "AUTO"; return; }
+    if (state.selected === null) { ui.modeCaption.textContent = "MANUAL · selecione a corda"; return; }
+    ui.modeCaption.textContent = "MANUAL · " + noteForMidi(presetMidi(state.selected)) + " (" + (6 - state.selected) + "ª)";
+  }
+  function updateDiagnostic() {
+    if (ui.diagnostic) ui.diagnostic.textContent = captureEngine + " · " + (audioContext ? audioContext.state : "sem contexto") + " · RMS " + signalRms.toFixed(3);
+    if (ui.diagnosticLevel) ui.diagnosticLevel.style.width = Math.min(100, Math.max(0, signalRms * 4000)) + "%";
+  }
 
   function updatePresetLabel() {
     const name = state.preset === "standard" ? "Padrão" :
@@ -367,6 +379,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   function selectMode(mode) {
     state.mode = mode === "manual" ? "manual" : "auto";
     state.selected = null;
+    updateModeCaption();
     updateFilterTargets();
     state.resumeAutoAfterManual = false;
     ui.autoToggle.classList.toggle("active", state.mode === "auto");
@@ -379,6 +392,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     if (!Object.prototype.hasOwnProperty.call(PRESETS, presetName)) return;
     state.preset = presetName;
     state.selected = null;
+    updateModeCaption();
     updateFilterTargets();
     state.resumeAutoAfterManual = false;
     updatePresetLabel();
@@ -505,6 +519,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       const resumeAuto = state.resumeAutoAfterManual;
       state.resumeAutoAfterManual = false;
       state.mode = resumeAuto ? "auto" : "manual";
+      updateModeCaption();
       ui.autoToggle.classList.toggle("active", state.mode === "auto");
       ui.autoToggle.setAttribute("aria-checked", String(state.mode === "auto"));
       stopReferenceSounds();
@@ -515,6 +530,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     if (state.mode === "auto") state.resumeAutoAfterManual = true;
     state.mode = "manual";
     state.selected = index;
+    updateModeCaption();
     updateFilterTargets();
     ui.autoToggle.classList.remove("active");
     ui.autoToggle.setAttribute("aria-checked", "false");
@@ -574,21 +590,56 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   }
   function processPitchFrame(frame, now) {
     if (!stream || !frame || frame.length < analysisWindowSize) return;
-    let sum = 0; for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i]; signalRms = Math.sqrt(sum / frame.length);
+    let sum = 0;
+    for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
+    signalRms = Math.sqrt(sum / frame.length);
     if (!noiseCalibrationStarted) { noiseCalibrationStarted = now; noiseSamples = []; }
-    if (now - noiseCalibrationStarted <= 350) { noiseSamples.push(signalRms); if (noiseSamples.length > 32) noiseSamples.shift(); if (now - noiseCalibrationStarted >= 340 && noiseSamples.length) { const sorted = noiseSamples.slice().sort((a,b)=>a-b); noiseFloor = Math.max(.00015, sorted[Math.floor((sorted.length-1)*.22)]); } } else if (signalRms < noiseFloor * 2.4) noiseFloor = noiseFloor * .995 + signalRms * .005;
-    const settings = sensitivitySettings(), gate = Math.max(settings.minRms, noiseFloor * 2.4);
-    if (previousRms > .0008 && signalRms > previousRms * 2.5) attackIgnoreUntil = now + 35; previousRms = signalRms;
-    if (signalRms < gate || now < attackIgnoreUntil) { if (signalRms < gate && now - lastPitchAt > 350 && ui.note.textContent !== "--") resetReading("Toque uma corda para continuar"); return; }
+    if (now - noiseCalibrationStarted <= 350) {
+      noiseSamples.push(signalRms);
+      if (noiseSamples.length > 32) noiseSamples.shift();
+      if (now - noiseCalibrationStarted >= 340 && noiseSamples.length) {
+        const sorted = noiseSamples.slice().sort((a, b) => a - b);
+        noiseFloor = Math.min(.006, Math.max(.00015, sorted[Math.floor((sorted.length - 1) * .22)]));
+      }
+    } else if (signalRms < noiseFloor * 2.4) {
+      noiseFloor = Math.min(.006, noiseFloor * .995 + signalRms * .005);
+    }
+    updateDiagnostic();
+    const settings = sensitivitySettings();
+    const gate = Math.max(settings.minRms, Math.min(noiseFloor * 2.0, settings.minRms * 4));
+    if (previousRms > .0008 && signalRms > previousRms * 2.5) attackIgnoreUntil = now + 35;
+    previousRms = signalRms;
+    if (signalRms < gate || now < attackIgnoreUntil) {
+      if (signalRms < gate && now - lastPitchAt > 350 && ui.note.textContent !== "--") resetReading("Toque uma corda para continuar");
+      return;
+    }
     const octaveReferences = (PRESETS[state.preset].midi || PRESETS.standard.midi).map(midi => frequencyForMidi(midi));
     const reading = mpmFrequency(frame, audioContext.sampleRate, state.preset === "chromatic" ? .85 : .88, settings.clarity, octaveReferences);
-    if (!reading || reading.frequency < 55 || reading.frequency > 1100) { if (now-lastPitchAt>600 && ui.note.textContent!=="--") resetReading("Sinal fraco. Toque uma corda isolada."); return; }
-    signalRms = Math.sqrt(sum / frame.length); lastPitchAt = now; smoothedFrequency = reading.frequency; ui.quality.textContent = "CLAREZA " + Math.round(reading.confidence * 100) + "%"; ui.quality.style.setProperty("--quality", Math.round(reading.confidence * 100) + "%"); if (ui.qualityBar) ui.qualityBar.style.width = Math.round(reading.confidence * 100) + "%"; updatePitchDisplay(reading.frequency, now, reading.confidence);
+    if (!reading || reading.frequency < 55 || reading.frequency > 1100) {
+      if (now - lastPitchAt > 600 && ui.note.textContent !== "--") resetReading("Sinal fraco. Toque uma corda isolada.");
+      return;
+    }
+    lastPitchAt = now;
+    smoothedFrequency = reading.frequency;
+    ui.quality.textContent = "CLAREZA " + Math.round(reading.confidence * 100) + "%";
+    ui.quality.style.setProperty("--quality", Math.round(reading.confidence * 100) + "%");
+    if (ui.qualityBar) ui.qualityBar.style.width = Math.round(reading.confidence * 100) + "%";
+    updatePitchDisplay(reading.frequency, now, reading.confidence);
   }
+
   function processAudioFrame(now) {
-    if (!stream) { animationFrame = 0; return; } animationFrame = requestAnimationFrame(processAudioFrame); updateStringVibration(now); drawTunerCanvas(now);
-    if (!analyser || now - lastCaptureAt < 20) return; lastCaptureAt = now; analyser.getFloatTimeDomainData(fallbackBuffer); const start = Math.max(0, fallbackBuffer.length - analysisWindowSize); sampleBuffer.set(fallbackBuffer.subarray(start, start + analysisWindowSize)); processPitchFrame(sampleBuffer, now);
+    if (!stream) { animationFrame = 0; return; }
+    animationFrame = requestAnimationFrame(processAudioFrame);
+    updateStringVibration(now);
+    drawTunerCanvas(now);
+    if (!analyser || now - lastCaptureAt < 20) { updateDiagnostic(); return; }
+    lastCaptureAt = now;
+    analyser.getFloatTimeDomainData(fallbackBuffer);
+    const start = Math.max(0, fallbackBuffer.length - analysisWindowSize);
+    sampleBuffer.set(fallbackBuffer.subarray(start, start + analysisWindowSize));
+    processPitchFrame(sampleBuffer, now);
   }
+
   function updateStringVibration(now) {
     const referenceActive = referenceSounds.size > 0;
     const amplitude = Math.min(1.6, signalRms * 85 || (referenceActive ? 0.55 : 0));
@@ -637,6 +688,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
 
   function stopMicrophone(announce) {
     generation++;
+    if (watchdogTimer) window.clearTimeout(watchdogTimer);
+    watchdogTimer = 0;
     if (animationFrame) cancelAnimationFrame(animationFrame);
     animationFrame = 0;
     const hadStream = Boolean(stream);
@@ -666,31 +719,201 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
 
   async function startMic() {
     const mediaDevices = navigator.mediaDevices;
-    if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function") { setStatus("[etapa:suporte] Contexto inseguro ou API indispon\u00edvel (" + location.protocol + ")", true); return; }
-    const token = ++generation; updateMicButton(true); ui.micToggle.querySelector("span").textContent = "Solicitando permiss\u00e3o..."; setStatus("Solicitando permiss\u00e3o do microfone...", false);
+    if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function") {
+      setStatus("[etapa:suporte] Contexto inseguro ou API indisponível (" + location.protocol + ")", true);
+      return;
+    }
+    const token = ++generation;
+    updateMicButton(true);
+    ui.micToggle.querySelector("span").textContent = "Solicitando permissão...";
+    setStatus("Solicitando permissão do microfone...", false);
     const reportError = (stage, error) => {
-      if (token !== generation) return; if (stream) stream.getTracks().forEach(track => track.stop()); stream = null;
-      if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; } if (silentGain) { silentGain.disconnect(); silentGain = null; }
-      if (source) { source.disconnect(); source = null; } if (analyser) { try { analyser.disconnect(); } catch (_) {} analyser = null; } filters.forEach(filter => { try { filter.disconnect(); } catch (_) {} }); filters = []; fallbackBuffer = null; workletRing = null;
-      if (audioContext && audioContext.state !== "closed") audioContext.close().catch(() => {}); audioContext = null; setAudioSessionType("auto"); updateMicButton(false);
-      const detail = (error && error.name || "Error") + ": " + (error && error.message || String(error)); console.warn("[etapa:" + stage + "] " + detail, error); resetReading("Use o modo manual ou tente ativar novamente"); setStatus("[etapa:" + stage + "] " + detail, true); ui.signalState.textContent = "MICROFONE INDISPON\u00cdVEL";
+      if (token !== generation) return;
+      if (watchdogTimer) window.clearTimeout(watchdogTimer);
+      watchdogTimer = 0;
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      stream = null;
+      if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; }
+      if (silentGain) { silentGain.disconnect(); silentGain = null; }
+      if (source) { source.disconnect(); source = null; }
+      if (analyser) { try { analyser.disconnect(); } catch (_) {} analyser = null; }
+      filters.forEach(filter => { try { filter.disconnect(); } catch (_) {} });
+      filters = [];
+      fallbackBuffer = null;
+      workletRing = null;
+      captureEngine = "Analyser";
+      if (audioContext && audioContext.state !== "closed") audioContext.close().catch(() => {});
+      audioContext = null;
+      setAudioSessionType("auto");
+      updateMicButton(false);
+      const detail = (error && error.name || "Error") + ": " + (error && error.message || String(error));
+      console.warn("[etapa:" + stage + "] " + detail, error);
+      resetReading("Use o modo manual ou tente ativar novamente");
+      setStatus("[etapa:" + stage + "] " + detail, true);
+      ui.signalState.textContent = "MICROFONE INDISPONÍVEL";
+      updateDiagnostic();
     };
-    try { if ("audioSession" in navigator) { const configured = setAudioSessionType("play-and-record"); if (!configured && navigator.audioSession.type !== "play-and-record") throw new Error("N\u00e3o foi poss\u00edvel configurar play-and-record."); } }
-    catch (error) { reportError("audioSession", error); return; }
-    let requestedStream;
-    try { requestedStream = await mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
-    catch (_) { if (token !== generation) return; try { requestedStream = await mediaDevices.getUserMedia({ audio: true }); } catch (error) { reportError("getUserMedia", error); return; } }
-    if (token !== generation || !root.isConnected || root.classList.contains("hidden")) { requestedStream.getTracks().forEach(track => track.stop()); return; } stream = requestedStream;
+
     try {
-      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext; if (!AudioContextConstructor) throw new Error("Web Audio API indispon\u00edvel.");
-      const context = getAudioContext(); if (context.state === "suspended") await context.resume(); const sampleRate = context.sampleRate; analysisWindowSize = sampleRate >= 48000 ? 6144 : 4096; sampleBuffer = new Float32Array(analysisWindowSize);
-      source = context.createMediaStreamSource(stream); const highPass = context.createBiquadFilter(); highPass.type = "highpass"; highPass.frequency.value = 60; highPass.Q.value = .707;
-      const manualHighPass = context.createBiquadFilter(); manualHighPass.type = "highpass"; manualHighPass.frequency.value = 60; manualHighPass.Q.value = .707; const lowPass = context.createBiquadFilter(); lowPass.type = "lowpass"; lowPass.frequency.value = 1100; lowPass.Q.value = .707; filters = [highPass,manualHighPass,lowPass]; updateFilterTargets(); source.connect(highPass); highPass.connect(manualHighPass); manualHighPass.connect(lowPass);
+      if ("audioSession" in navigator) {
+        const configured = setAudioSessionType("play-and-record");
+        if (!configured && navigator.audioSession.type !== "play-and-record") throw new Error("Não foi possível configurar play-and-record.");
+      }
+    } catch (error) {
+      reportError("audioSession", error);
+      return;
+    }
+
+    let context = null;
+    let resumePromise = null;
+    let contextStartError = null;
+    try {
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) throw new Error("Web Audio API indisponível.");
+      context = getAudioContext();
+      if (context.state === "suspended" || context.state === "interrupted") {
+        resumePromise = context.resume();
+        Promise.resolve(resumePromise).catch(() => {});
+      }
+    } catch (error) {
+      contextStartError = error;
+    }
+
+    let requestedStream;
+    try {
+      requestedStream = await mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (_) {
+      if (token !== generation) return;
+      try { requestedStream = await mediaDevices.getUserMedia({ audio: true }); }
+      catch (error) { reportError("getUserMedia", error); return; }
+    }
+    if (token !== generation || !root.isConnected || root.classList.contains("hidden")) {
+      requestedStream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = requestedStream;
+    const audioTracks = typeof requestedStream.getAudioTracks === "function" ? requestedStream.getAudioTracks() : requestedStream.getTracks();
+    if (!audioTracks.some(track => track.readyState === "live" && track.enabled && !track.muted)) {
+      reportError("mediaStream", new Error("Nenhuma faixa de microfone está ativa (readyState/enabled/muted)."));
+      return;
+    }
+
+    try {
+      if (contextStartError) throw contextStartError;
+      if (resumePromise) await resumePromise;
+      if (context.state === "suspended" || context.state === "interrupted") await context.resume();
+      if (context.state !== "running") throw new Error("AudioContext permaneceu em estado " + context.state + ".");
+      audioContext = context;
+      const sampleRate = context.sampleRate;
+      analysisWindowSize = sampleRate >= 48000 ? 6144 : 4096;
+      sampleBuffer = new Float32Array(analysisWindowSize);
+      source = context.createMediaStreamSource(stream);
+      const highPass = context.createBiquadFilter();
+      highPass.type = "highpass";
+      highPass.frequency.value = 55;
+      highPass.Q.value = .707;
+      const lowPass = context.createBiquadFilter();
+      lowPass.type = "lowpass";
+      lowPass.frequency.value = 1400;
+      lowPass.Q.value = .707;
+      filters = [highPass, lowPass];
+      updateFilterTargets();
+      source.connect(highPass);
+      highPass.connect(lowPass);
+      silentGain = context.createGain();
+      silentGain.gain.value = 0;
+      silentGain.connect(context.destination);
       let useWorklet = false;
-      if (context.audioWorklet && typeof window.AudioWorkletNode === "function") { try { await context.audioWorklet.addModule(new URL("./js/tuner-worklet.js", location.href)); workletNode = new AudioWorkletNode(context,"cifracheck-tuner-capture",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],processorOptions:{frameSize:analysisWindowSize,hopSize:1024}}); silentGain=context.createGain(); silentGain.gain.value=0; workletRing=new Float32Array(analysisWindowSize); workletWriteIndex=0; workletSamplesSeen=0; workletNode.port.onmessage=event=>{ if(token!==generation||!stream)return; const chunk=event.data; for(let i=0;i<chunk.length;i++){workletRing[workletWriteIndex]=chunk[i];workletWriteIndex=(workletWriteIndex+1)%analysisWindowSize;workletSamplesSeen++;} if(workletSamplesSeen>=analysisWindowSize){const frame=new Float32Array(analysisWindowSize),tail=analysisWindowSize-workletWriteIndex;frame.set(workletRing.subarray(workletWriteIndex),0);if(workletWriteIndex)frame.set(workletRing.subarray(0,workletWriteIndex),tail);processPitchFrame(frame,performance.now());}}; lowPass.connect(workletNode); workletNode.connect(silentGain); silentGain.connect(context.destination); useWorklet=true; } catch (workletError) { console.warn("AudioWorklet indisponível; usando AnalyserNode:",workletError); if (workletNode) { workletNode.disconnect(); workletNode=null; } if (silentGain) { silentGain.disconnect(); silentGain=null; } } }
-      if (!useWorklet) { analyser=context.createAnalyser(); analyser.fftSize=8192; analyser.smoothingTimeConstant=0; fallbackBuffer=new Float32Array(analyser.fftSize); lowPass.connect(analyser); }
-      noiseCalibrationStarted=performance.now(); noiseSamples=[]; noiseFloor=.001; previousRms=0; attackIgnoreUntil=0; oneEuro={value:0,derivative:0,time:0}; lastCaptureAt=0; lastPitchAt=0; updateMicButton(true); setStatus("Microfone ativo. Toque uma corda isolada para melhor precis\u00e3o.",false); ui.signalState.textContent=useWorklet?"AUDIOWORKLET \u00b7 1024 AMOSTRAS":"ANALYSER \u00b7 8192 AMOSTRAS"; ui.meter.classList.add("is-listening"); requestWakeLockForTuner(token); animationFrame=requestAnimationFrame(processAudioFrame);
-    } catch (error) { reportError("audioCtx",error); }
+      lastWorkletFrameAt = 0;
+      captureEngine = "Worklet";
+
+      const activateAnalyser = () => {
+        if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; }
+        if (analyser) { try { analyser.disconnect(); } catch (_) {} }
+        analyser = context.createAnalyser();
+        analyser.fftSize = 8192;
+        analyser.smoothingTimeConstant = 0;
+        fallbackBuffer = new Float32Array(analyser.fftSize);
+        lowPass.connect(analyser);
+        analyser.connect(silentGain);
+        captureEngine = "Analyser";
+        updateDiagnostic();
+      };
+
+      if (context.audioWorklet && typeof window.AudioWorkletNode === "function") {
+        try {
+          await context.audioWorklet.addModule(new URL("./js/tuner-worklet.js", location.href));
+          workletNode = new AudioWorkletNode(context, "cifracheck-tuner-capture", {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [1],
+            processorOptions: { frameSize: analysisWindowSize, hopSize: 1024 }
+          });
+          workletRing = new Float32Array(analysisWindowSize);
+          workletWriteIndex = 0;
+          workletSamplesSeen = 0;
+          workletNode.port.onmessage = event => {
+            if (token !== generation || !stream) return;
+            const chunk = event.data;
+            if (!chunk || !chunk.length) return;
+            lastWorkletFrameAt = performance.now();
+            if (watchdogTimer) window.clearTimeout(watchdogTimer);
+            watchdogTimer = 0;
+            let chunkEnergy = 0;
+            for (let i = 0; i < chunk.length; i++) {
+              const sample = Number.isFinite(chunk[i]) ? chunk[i] : 0;
+              chunkEnergy += sample * sample;
+              workletRing[workletWriteIndex] = sample;
+              workletWriteIndex = (workletWriteIndex + 1) % analysisWindowSize;
+              workletSamplesSeen++;
+            }
+            signalRms = Math.sqrt(chunkEnergy / chunk.length);
+            updateDiagnostic();
+            if (workletSamplesSeen >= analysisWindowSize) {
+              const frame = new Float32Array(analysisWindowSize);
+              const tail = analysisWindowSize - workletWriteIndex;
+              frame.set(workletRing.subarray(workletWriteIndex), 0);
+              if (workletWriteIndex) frame.set(workletRing.subarray(0, workletWriteIndex), tail);
+              processPitchFrame(frame, performance.now());
+            }
+          };
+          lowPass.connect(workletNode);
+          workletNode.connect(silentGain);
+          useWorklet = true;
+        } catch (workletError) {
+          console.warn("AudioWorklet falhou; usando AnalyserNode:", workletError);
+          activateAnalyser();
+        }
+      } else {
+        activateAnalyser();
+      }
+
+      noiseCalibrationStarted = performance.now();
+      noiseSamples = [];
+      noiseFloor = .001;
+      previousRms = 0;
+      attackIgnoreUntil = 0;
+      oneEuro = { value: 0, derivative: 0, time: 0 };
+      lastCaptureAt = 0;
+      lastPitchAt = 0;
+      updateMicButton(true);
+      setStatus("Microfone ativo. Toque uma corda isolada para melhor precisão.", false);
+      ui.signalState.textContent = useWorklet ? "WORKLET · aguardando sinal" : "ANALYSER · 8192 AMOSTRAS";
+      ui.meter.classList.add("is-listening");
+      requestWakeLockForTuner(token);
+      animationFrame = requestAnimationFrame(processAudioFrame);
+      updateDiagnostic();
+      if (useWorklet) {
+        watchdogTimer = window.setTimeout(() => {
+          if (token !== generation || !stream || captureEngine !== "Worklet" || lastWorkletFrameAt) return;
+          console.warn("AudioWorklet sem frames em 600 ms; ativando AnalyserNode.");
+          try { activateAnalyser(); setStatus("Worklet sem frames; captura AnalyserNode ativa.", false); }
+          catch (error) { reportError("audioCtx", error); }
+        }, 600);
+      }
+    } catch (error) {
+      reportError("audioCtx", error);
+    }
   }
 
   function closeTuningSheet() {
