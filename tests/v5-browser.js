@@ -1,0 +1,65 @@
+"use strict";
+// Executed with Playwright in CI. Never reads or sends the user's chord catalog.
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),http=require("node:http");
+const root=fs.mkdtempSync(path.join(os.tmpdir(),"cifra-check-v5-"));
+const src=path.resolve(__dirname,"../public");
+fs.cpSync(src,root,{recursive:true,filter:p=>p!==path.join(src,"data")&&!p.startsWith(path.join(src,"data")+path.sep)});
+fs.mkdirSync(path.join(root,"data"));
+const songs=[
+ {id:"1A",track:1,title:"Exercício de acordes",artist:"Teste",refArtist:"Teste",origKey:"G",rhythm:"B1",bpm:80,rawText:"Tom: G\n[Exercício]\nG       C\nTroca de acordes\nD       G\nPrática de ritmo"},
+ {id:"demo-2",track:2,title:"Treino de ritmo",artist:"Teste",refArtist:"Teste",origKey:"C",rhythm:"B2",bpm:90,duration:"3:00",rawText:""},
+ {id:"demo-3",track:3,title:"Estudo de dedilhado",artist:"Teste",refArtist:"Teste",origKey:"D",rhythm:"B3",bpm:100,rawText:""}
+];
+fs.writeFileSync(path.join(root,"data/songs.json"),JSON.stringify(songs));
+fs.writeFileSync(path.join(root,"data/resenha.json"),JSON.stringify({songs}));
+const mime={".html":"text/html; charset=utf-8",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"};
+const server=http.createServer((req,res)=>{
+ let url=new URL(req.url,"http://127.0.0.1"),name=decodeURIComponent(url.pathname);
+ if(name.endsWith("/"))name+="index.html";
+ const file=path.resolve(root,"."+name);
+ if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return}
+ fs.readFile(file,(err,data)=>{if(err){res.writeHead(404).end();return}res.writeHead(200,{"Content-Type":mime[path.extname(file)]||"application/octet-stream"});res.end(data)});
+});
+const out=path.resolve(process.env.CIFRA_SCREENSHOTS||"test-artifacts");fs.mkdirSync(out,{recursive:true});
+async function main(){
+ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+ const url="http://127.0.0.1:"+server.address().port+"/";
+ const browser=await chromium.launch({headless:true});
+ const errors=[];
+ async function newPage(viewport,offlineTest=false){
+   const context=await browser.newContext({viewport,deviceScaleFactor:1,serviceWorkers:offlineTest?"allow":"block",reducedMotion:"reduce"});
+   await context.route("**/*",route=>route.request().url().startsWith(url)?route.continue():route.abort());
+   const page=await context.newPage();page.on("pageerror",e=>errors.push(e.message));
+   await page.goto(url);await page.waitForFunction(()=>!!window.CifraV5Tools&&!!window.RepertoireManager);
+   await page.locator("#manager-home-view").waitFor({state:"visible"});
+   return {page,context};
+ }
+ const loc=(page,selector)=>page.locator(selector);
+ const snap=(page,name)=>page.screenshot({path:path.join(out,name+".png"),animations:"disabled"});
+ const mobile=await newPage({width:390,height:844});const p=mobile.page;
+ await snap(p,"mobile-inicio");
+ await loc(p,'#global-nav [data-global-route="tools"]').click();await loc(p,"#v5-tool-grid").waitFor({state:"visible"});assert.equal(await loc(p,".v5-tool-tile").count(),8);await snap(p,"mobile-ferramentas");
+ const open=async id=>{await loc(p,'#v5-tool-grid [data-v5-open="'+id+'"]').click();await loc(p,"#v5-tool-panel").waitFor({state:"visible"})};
+ const close=async()=>{await loc(p,"[data-v5-close]").click();await loc(p,"#v5-tool-grid").waitFor({state:"visible"})};
+ await open("metronome");await loc(p,'[data-v5-tempo="1"]').click();assert.equal(await loc(p,"#v5-tempo").textContent(),"91");await loc(p,"#v5-meter").selectOption("3");assert.equal(await loc(p,".v5-beat").count(),3);await snap(p,"mobile-metronomo");await loc(p,'[data-v5-play="metronome"]').click();await loc(p,'[data-v5-play="metronome"][aria-pressed="true"]').waitFor();await loc(p,'[data-v5-play="metronome"]').click();await close();
+ await open("rhythm");const steps=await loc(p,".v5-step").count();await loc(p,"#v5-add-step").click();assert.equal(await loc(p,".v5-step").count(),steps+1);const before=await loc(p,".v5-step").first().textContent();await loc(p,".v5-step").first().click();assert.notEqual(await loc(p,".v5-step").first().textContent(),before);await close();
+ await open("chords");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await loc(p,"#v5-quality").selectOption("m7");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await snap(p,"mobile-acordes");await close();
+ await open("capo");assert.equal(await loc(p,"#v5-capo-results .v5-minicard").count(),8);await close();
+ await open("harmony");assert.equal(await loc(p,"#v5-field .v5-minicard").count(),7);assert.equal(await loc(p,"#v5-fretboard .v5-fret").count(),78);await close();
+ await open("practice");await loc(p,"#v5-practice-state").selectOption("learning");await loc(p,"#v5-practice-goal").fill("110");await loc(p,"#v5-save-practice").click();assert.equal(await loc(p,"#v5-practice-goal").inputValue(),"110");await close();
+ await loc(p,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(p,"#manager-tuner-view").waitFor({state:"visible"});await loc(p,"#tuner-tuning-open").click();await loc(p,"#v5-tuning-input").fill("D2 A2 D3 G3 B3 E4");await loc(p,"#v5-tuning-save").click();assert.match(await loc(p,"#v5-tuning-status").textContent(),/salva/);await loc(p,"[data-tuner-sheet-close]").first().click();await snap(p,"mobile-afinador");
+ await loc(p,'#global-nav [data-global-route="library"]').click();await loc(p,"#manager-library-view").waitFor({state:"visible"});await loc(p,"#manager-library-search").fill("exercicio");assert.equal(await loc(p,".manager-song-row").count(),1);await loc(p,'[data-open-song="1A"]').click();await loc(p,"body.manager-stage-active").waitFor();await snap(p,"mobile-palco");
+ await loc(p,".stage-more-menu summary").first().click();await loc(p,'[data-stage-action="v5-tuner"]').click();await loc(p,".v5-stage-return").click();await loc(p,"body.manager-stage-active").waitFor();
+ await mobile.context.close();
+ const desktop=await newPage({width:1366,height:900});await snap(desktop.page,"desktop-inicio");await loc(desktop.page,'#global-nav [data-global-route="tools"]').click();await snap(desktop.page,"desktop-ferramentas");await desktop.context.close();
+ // Service worker test: use only the disposable local fixture, no external accounts.
+ const off=await newPage({width:390,height:844},true);
+ await off.page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
+ await off.context.setOffline(true);await off.page.reload();await off.page.waitForFunction(()=>!!window.CifraV5Tools);
+ await loc(off.page,'#global-nav [data-global-route="tools"]').click();assert.equal(await loc(off.page,".v5-tool-tile").count(),8);
+ await off.context.close();
+ await browser.close();assert.deepEqual(errors,[]);
+ console.log("V5: navegação, ferramentas, persistência de treino, afinador sem microfone, palco e shell offline verificados em Chromium com dados de teste.");
+}
+main().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>{server.close();fs.rmSync(root,{recursive:true,force:true})});

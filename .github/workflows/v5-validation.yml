@@ -1,0 +1,35 @@
+name: V5 validation
+on:
+  push:
+    branches:
+      - iris/v5-estudio
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Static and unit tests
+        run: |
+          for f in public/js/*.js public/service-worker.js; do node --check "$f"; done
+          node --test tests/*.cjs
+      - name: Install browser test dependency
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: UI and offline smoke test using synthetic repertoire
+        run: node tests/v5-browser.js
+      - name: Browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cifra-check-v5-screenshots
+          path: test-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
