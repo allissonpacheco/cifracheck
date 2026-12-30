@@ -1066,5 +1066,5 @@ function guitarDecayForFrequency(frequency) {
     setCountdownEnabled: setScrollCountdownEnabled,
     isCountdownEnabled: () => scrollCountdownEnabled
   };
-  window.CifraAudioPreview = { playChord: playIsolatedChord, stopChord: stopIsolatedChord };
+  window.CifraAudioPreview = { playChord: playIsolatedChord, stopChord: stopIsolatedChord, stop: () => { stopPreview(); stopIsolatedChord(); } };
 })();

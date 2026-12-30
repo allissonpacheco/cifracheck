@@ -91,6 +91,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       return false;
     }
   }
+  const customMidi=Array.isArray(saved.customMidi) && saved.customMidi.length===6 && saved.customMidi.every(x=>Number.isInteger(x)&&x>=33&&x<=76) ? saved.customMidi : [40,45,50,55,59,64];
+  PRESETS.custom={label:"Personalizada",midi:customMidi};
   const state = {
     preset: Object.prototype.hasOwnProperty.call(PRESETS, saved.preset) ? saved.preset : "standard",
     a4: Number.isFinite(Number(saved.a4)) ? Math.min(446, Math.max(432, Number(saved.a4))) : 440,
@@ -176,6 +178,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         preset: state.preset,
+        customMidi: PRESETS.custom.midi,
         a4: state.a4,
         sensitivity: state.sensitivity,
         autoEnabled: state.mode === "auto",
@@ -254,17 +257,26 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     const width = Math.round(rect.width * dpr), height = Math.round(rect.height * dpr); if (ui.canvas.width !== width || ui.canvas.height !== height) { ui.canvas.width = width; ui.canvas.height = height; } canvasContext = ui.canvas.getContext("2d", { alpha: true }); canvasContext.setTransform(dpr, 0, 0, dpr, 0, 0); drawTunerCanvas(performance.now());
   }
   function drawTunerCanvas(now) {
-    if (!canvasContext || !ui.canvas) return; const rect = ui.canvas.getBoundingClientRect(), width = rect.width, height = rect.height; if (!width || !height) return; canvasContext.clearRect(0, 0, width, height);
-    const strobeHeight = Math.max(9, Math.min(13, height * .19)); const paperTheme = document.body.classList.contains("theme-paper");
-    canvasContext.fillStyle = paperTheme ? "rgba(45,65,90,.08)" : "rgba(90,110,140,.10)"; canvasContext.fillRect(0, 0, width, strobeHeight);
-    const dt = lastCanvasTime ? Math.min(50, now - lastCanvasTime) : 0; lastCanvasTime = now; if (Math.abs(latestCents) > .02) strobePhase = (strobePhase + latestCents * dt * .00085) % 12; const phase = ((strobePhase % 12) + 12) % 12;
-    for (let x = -12 + phase; x < width + 12; x += 12) { canvasContext.fillStyle = paperTheme ? "rgba(49,101,162,.48)" : "rgba(143,180,232,.52)"; canvasContext.fillRect(x, 1, 5, strobeHeight - 2); }
-    const ruleY = Math.round(height * .61), traceTop = strobeHeight + 5, traceBottom = ruleY - 8; const visible = centsHistory.filter(point => now - point.time <= 2200);
-    for (let i = 1; i < visible.length; i++) { const a = visible[i - 1], b = visible[i], age = Math.max(0, now - b.time), x1 = width - ((now - a.time) / 2200) * width, x2 = width - (age / 2200) * width; const y1 = traceBottom - (Math.max(-50, Math.min(50, a.cents)) + 50) / 100 * (traceBottom - traceTop), y2 = traceBottom - (Math.max(-50, Math.min(50, b.cents)) + 50) / 100 * (traceBottom - traceTop); canvasContext.strokeStyle = "rgba(143,180,232," + Math.max(.05, .62 * (1 - age / 2500)) + ")"; canvasContext.lineWidth = 1.5; canvasContext.beginPath(); canvasContext.moveTo(x1,y1); canvasContext.lineTo(x2,y2); canvasContext.stroke(); }
-    canvasContext.strokeStyle = "rgba(147,167,198,.32)"; canvasContext.lineWidth = 1; canvasContext.beginPath(); canvasContext.moveTo(0,ruleY); canvasContext.lineTo(width,ruleY); canvasContext.stroke();
-    for (let cent = -50; cent <= 50; cent++) { const x = width * (cent + 50) / 100, major = cent % 10 === 0, medium = cent % 5 === 0; canvasContext.strokeStyle = cent === 0 ? (paperTheme ? "rgba(19,32,51,.9)" : "rgba(238,243,251,.95)") : "rgba(147,167,198," + (major ? ".55" : medium ? ".34" : ".16") + ")"; canvasContext.lineWidth = cent === 0 ? 1.4 : 1; canvasContext.beginPath(); canvasContext.moveTo(x, ruleY - (major ? 9 : medium ? 6 : 3)); canvasContext.lineTo(x, ruleY + (major ? 9 : medium ? 6 : 3)); canvasContext.stroke(); }
-    const clamped = 50 * Math.tanh(latestCents / 50), markerX = width * (clamped + 50) / 100; canvasContext.fillStyle = latestCents === 0 ? "#34d399" : paperTheme ? "#132033" : "rgba(238,243,251,.95)"; canvasContext.beginPath(); canvasContext.moveTo(markerX,ruleY-12); canvasContext.lineTo(markerX-4,ruleY-18); canvasContext.lineTo(markerX+4,ruleY-18); canvasContext.closePath(); canvasContext.fill(); if (latestCents > 50 || latestCents < -50) { canvasContext.font = "bold 10px system-ui,sans-serif"; canvasContext.textAlign = latestCents > 50 ? "right" : "left"; canvasContext.fillText(latestCents > 50 ? "?" : "?", latestCents > 50 ? width - 1 : 1, ruleY - 22); }
-    canvasContext.font = "9px system-ui,sans-serif"; canvasContext.textBaseline = "top"; canvasContext.fillStyle = "rgba(147,167,198,.85)"; for (const cent of [-50,-25,0,25,50]) { const x = width * (cent + 50) / 100, label = cent > 0 ? "+" + cent : String(cent); canvasContext.textAlign = cent === -50 ? "left" : cent === 50 ? "right" : "center"; canvasContext.fillText(label,x,ruleY+11); }
+    if (!canvasContext || !ui.canvas) return;
+    const rect=ui.canvas.getBoundingClientRect(), w=rect.width,h=rect.height;
+    if(!w||!h)return;
+    const c=canvasContext,paper=document.body.classList.contains("theme-paper"),plotH=h-17;
+    c.clearRect(0,0,w,h);c.lineWidth=1;
+    const haveReading=centsHistory.some(point=>now-point.time<700);
+    const inTune=haveReading&&Math.abs(latestCents)<3;
+    const color=inTune?"#34d399":paper?"#7552bc":"#bd9bfa";
+    c.strokeStyle=paper?"rgba(45,42,55,.12)":"rgba(222,205,253,.09)";
+    for(let i=0;i<=10;i++){let x=w*i/10;c.beginPath();c.moveTo(x,0);c.lineTo(x,plotH);c.stroke()}
+    for(let i=0;i<=5;i++){let y=plotH*i/5;c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke()}
+    c.fillStyle=inTune?"rgba(52,211,153,.09)":"rgba(189,155,250,.08)";c.fillRect(w*.47,0,w*.06,plotH);
+    c.strokeStyle=color;c.lineWidth=1.6;c.beginPath();c.moveTo(w/2,0);c.lineTo(w/2,plotH);c.stroke();
+    const visible=centsHistory.filter(point=>now-point.time<=2300);
+    const xFor=value=>w*(Math.max(-50,Math.min(50,value))+50)/100;
+    c.lineCap="round";c.lineJoin="round";c.strokeStyle=color;c.lineWidth=1.7;
+    if(visible.length>1){c.beginPath();visible.forEach((point,i)=>{let x=xFor(point.cents),y=4+(1-(now-point.time)/2300)*(plotH-8);if(i)c.lineTo(x,y);else c.moveTo(x,y)});c.stroke()}
+    if(haveReading){const x=xFor(latestCents);c.beginPath();c.arc(x,plotH-5,4.5,0,Math.PI*2);c.fillStyle=color;c.fill();c.strokeStyle=paper?"#fff":"#17171f";c.stroke();}
+    c.font="10px system-ui,sans-serif";c.textBaseline="top";c.fillStyle=paper?"#555065":"#aaa4b6";
+    for(const cent of [-50,-25,0,25,50]){c.textAlign=cent===-50?"left":cent===50?"right":"center";c.fillText(cent>0?"+"+cent:String(cent),w*(cent+50)/100,plotH+4)}
   }
   function updateOneEuro(value, now) {
     if (!oneEuro.time) { oneEuro = { value, derivative: 0, time: now }; return value; } const dt = Math.max(.001, Math.min(.1, (now - oneEuro.time) / 1000)); const alpha = cutoff => 1 / (1 + (1 / (2 * Math.PI * cutoff)) / dt); const derivative = (value - oneEuro.value) / dt; oneEuro.derivative += alpha(1) * (derivative - oneEuro.derivative); const cutoff = 1.1 + .09 * Math.abs(oneEuro.derivative); oneEuro.value += alpha(cutoff) * (value - oneEuro.value); oneEuro.time = now; return oneEuro.value;
@@ -283,10 +295,10 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   }
 
   function updatePresetLabel() {
-    const name = state.preset === "standard" ? "Padrão" :
-      state.preset === "eb" ? "Meio tom abaixo" :
-      state.preset === "dropd" ? "Drop D" : "Cromático";
+    const name = PRESETS[state.preset].label;
     ui.tuningLabel.textContent = "Violão 6 cordas · " + name;
+    const customLabel=document.getElementById("v5-custom-tuning");
+    if(customLabel)customLabel.textContent=PRESETS.custom.midi.map(noteForMidi).join(" · ");
     document.querySelectorAll("[data-tuner-preset]").forEach(button => {
       const active = button.dataset.tunerPreset === state.preset;
       button.classList.toggle("active", active);
@@ -939,6 +951,17 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   selectMode(state.mode);
   markSelectedString(false);
 
+  const customInput=document.getElementById("v5-tuning-input"),customSave=document.getElementById("v5-tuning-save");
+  if(customInput&&customSave){
+    customInput.value=PRESETS.custom.midi.map(noteForMidi).join(" ");
+    customSave.addEventListener("click",()=>{
+      const tokens=customInput.value.trim().split(/[\s,;]+/);const pitches={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+      const midi=tokens.map(n=>{const m=n.match(/^([A-Ga-g])([#b]?)([1-5])$/);return m?12*(Number(m[3])+1)+pitches[m[1].toUpperCase()]+(m[2]==="#"?1:m[2]==="b"?-1:0):NaN});
+      const status=document.getElementById("v5-tuning-status");
+      if(midi.length!==6||midi.some(x=>!Number.isInteger(x)||x<33||x>76)){status.textContent="Informe seis notas entre A1 e E5, com oitava (ex.: D2 A2 D3 G3 B3 E4).";return}
+      PRESETS.custom.midi=midi;updatePreset("custom");status.textContent="Afinação personalizada salva.";
+    });
+  }
   ui.tuningOpen.addEventListener("click", () => {
     ui.sheet.classList.remove("hidden");
     const selectedPreset = ui.sheet.querySelector('[data-tuner-preset="' + state.preset + '"]');

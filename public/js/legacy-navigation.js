@@ -14,7 +14,7 @@
     document.body.classList.toggle("theme-paper", paper);
     document.body.classList.remove("theme-sun");
     if (themeLabel) themeLabel.textContent = paper ? "Papel" : "Meia-noite";
-    if (themeMeta) themeMeta.content = paper ? "#f3f6fb" : "#080f1c";
+    if (themeMeta) themeMeta.content = paper ? "#f3f6fb" : "#0b0b10";
     try {
       localStorage.setItem("caderno-v4-theme", paper ? "paper" : "midnight");
     } catch (error) {

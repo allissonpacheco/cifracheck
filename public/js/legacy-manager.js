@@ -39,6 +39,8 @@
   let formShift = 0;
 
   function stopGuidePlayback() {
+    document.querySelectorAll('[data-guide-action="play"]').forEach(button=>button.textContent="Ouvir");
+    document.querySelectorAll(".v5-guide-progress").forEach(p=>p.value=0);
     if (currentGuideAudio) {
       currentGuideAudio.pause();
       currentGuideAudio = null;
@@ -261,6 +263,10 @@
 
   function managerView(name) {
     if (name !== "tuner" && window.GuitarTuner) window.GuitarTuner.stop();
+    window.CifraAudioPreview?.stop?.();
+    if (name !== "tools" && window.CifraV5Tools) window.CifraV5Tools.stop();
+    if (name !== "tuner") document.getElementById("manager-tuner-view")?.querySelector(".v5-stage-return")?.remove();
+    if (name !== "tools") document.getElementById("manager-tools-view")?.querySelector(".v5-stage-return")?.remove();
     closeStageToneSheet();
     closeStageChordSheet();
     if (stageModeActive) toggleStageMode();
@@ -281,8 +287,8 @@
     document.querySelectorAll(".manager-tab").forEach(button => {
       button.setAttribute("aria-selected", String(button.dataset.managerView === name));
     });
-    const activeRoute = name === "home" ? "home" : name === "playlists" ? "playlists" : name === "tuner" ? "tuner" :
-      (name === "sync" || name === "tools") ? "settings" :
+    const activeRoute = name === "home" ? "home" : name === "playlists" ? "playlists" : name === "tuner" ? "tools" :
+      name === "sync" ? "settings" : name === "tools" ? "tools" :
       (name === "library" || name === "song-form") ? "library" : "";
     document.querySelectorAll(".global-nav-item[data-global-route]").forEach(button => {
       button.classList.toggle("active", button.dataset.globalRoute === activeRoute);
@@ -460,14 +466,15 @@
     const filter = document.getElementById("manager-tag-filter");
     if (!list || !search || !filter) return;
     renderTagFilter();
-    const query = search.value.trim().toLocaleLowerCase("pt-BR");
+    const normalizeSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+    const query = normalizeSearch(search.value.trim());
     const tag = filter.value;
     const results = state.songs.filter(song => {
       if (libraryQuickFilter === "favorites" && !song.favorite) return false;
       if (/^B[1-4]$/.test(libraryQuickFilter) && song.rhythm !== libraryQuickFilter) return false;
       if (tag && songTag(song) !== tag) return false;
       if (!query) return true;
-      const corpus = [song.title, song.artist, song.rawText].join(" ").toLocaleLowerCase("pt-BR");
+      const corpus = normalizeSearch([song.title, song.artist, song.rawText, song.origKey, song.keyOverride, song.tag, song.rhythm, song.bpm, song.practice && song.practice.status].join(" "));
       return corpus.includes(query);
     });
     if (!results.length) {
@@ -475,8 +482,8 @@
       return;
     }
     list.innerHTML = results.map(song => {
-      const badge = song.id === "24B" ? "Modulação"
-        : song.custom && !String(song.rawText || "").trim() ? "Rascunho" : "";
+      const badge = song.practice && song.practice.status === "mastered" ? "Dominada" : song.practice && song.practice.status === "learning" ? "Treinando" : song.id === "24B" ? "Modulação"
+        : !String(getMasterSong(song)?.rawText || "").trim() ? "Rascunho" : "";
       const key = song.keyOverride || song.origKey || "Tom automático";
       const playlistChoices = playlists.map(playlist =>
         '<label class="manager-playlist-check"><input type="checkbox" data-playlist-toggle="' + escapeHtml(song.id) +
@@ -487,7 +494,7 @@
       return '<article class="manager-song-row" data-song-row="' + escapeHtml(song.id) + '">' +
         '<button type="button" class="manager-song-open" data-open-song="' + escapeHtml(song.id) + '">' +
         '<span class="manager-song-meta"><strong>' + escapeHtml(song.title) + "</strong><small>" +
-        escapeHtml(song.artist || "Artista não informado") + " · " + escapeHtml(key) + "</small></span>" +
+        escapeHtml(song.artist || "Artista não informado") + " · " + escapeHtml(key) + (song.bpm ? " · " + escapeHtml(song.bpm) + " BPM" : "") + "</small></span>" +
         (badge ? '<span class="manager-song-tag manager-song-tag-exception">' + escapeHtml(badge) + "</span>" : "") +
         "</button>" +
         '<div class="manager-song-actions">' +
@@ -514,8 +521,11 @@
     root.innerHTML = playlists.map(playlist => {
       const songs = (Array.isArray(playlist.songIds) ? playlist.songIds : [])
         .map(id => state.songs.find(song => song.id === id)).filter(Boolean);
+      const durations = songs.map(song => { const m = String(song.duration || "").match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/); return m ? Number(m[1] || 0)*3600+Number(m[2])*60+Number(m[3]) : 0; });
+      const totalSeconds = durations.reduce((a,b)=>a+b,0);
+      const durationLabel = totalSeconds ? " · " + Math.round(totalSeconds/60) + " min" + (durations.some(x=>!x)?" (parcial)":"") : "";
       const rows = songs.length ? songs.map((song, index) =>
-        '<div class="manager-playlist-song"><span class="manager-playlist-position">' + (index + 1) + '</span><strong>' +
+        '<div class="manager-playlist-song" draggable="true" data-v5-playlist="' + escapeHtml(playlist.id) + '" data-v5-song="' + escapeHtml(song.id) + '"><span class="v5-drag-handle" aria-hidden="true">⠿</span><span class="manager-playlist-position">' + (index + 1) + '</span><strong>' +
         escapeHtml(song.title) + '</strong><div class="manager-inline-actions">' +
         '<button type="button" class="btn" data-move-song="up" data-playlist-id="' + escapeHtml(playlist.id) + '" data-song-id="' + escapeHtml(song.id) + '" aria-label="Mover para cima" ' + (index === 0 ? "disabled" : "") + '>↑</button>' +
         '<button type="button" class="btn" data-move-song="down" data-playlist-id="' + escapeHtml(playlist.id) + '" data-song-id="' + escapeHtml(song.id) + '" aria-label="Mover para baixo" ' + (index === songs.length - 1 ? "disabled" : "") + '>↓</button>' +
@@ -524,7 +534,7 @@
       ).join("") : '<div class="manager-empty">Setlist vazia. Adicione músicas pela biblioteca.</div>';
       return '<article class="manager-playlist-card" data-playlist-card="' + escapeHtml(playlist.id) + '">' +
         '<div class="manager-playlist-head"><div class="manager-playlist-title"><h3>' + escapeHtml(playlist.name) +
-        '</h3><small class="manager-playlist-count">' + songs.length + (songs.length === 1 ? " música" : " músicas") +
+        '</h3><small class="manager-playlist-count">' + songs.length + (songs.length === 1 ? " música" : " músicas") + durationLabel +
         "</small></div><div class=\"manager-inline-actions\">" +
         '<button type="button" class="btn btn-primary" data-playlist-play="' + escapeHtml(playlist.id) + '" ' +
         (songs.length ? "" : "disabled") + ">Tocar</button>" +
@@ -538,7 +548,7 @@
         (playlist.id === "sertanejo" ? 'disabled title="Playlist padrão protegida"' : "") + ">Excluir</button>" +
         "</div></details></div></div>" +
         (songs.length
-          ? '<details class="manager-playlist-tracks"><summary>Ver músicas e ordem</summary><div class="manager-playlist-songs">' + rows + "</div></details>"
+          ? '<details class="manager-playlist-tracks"><summary>Ver músicas e ordem</summary><button type="button" class="btn v5-sort-setlist" data-v5-sort="' + escapeHtml(playlist.id) + '">Organizar por capo / tom</button><div class="manager-playlist-songs">' + rows + "</div></details>"
           : '<p class="manager-playlist-empty">Playlist vazia</p>') +
         "</article>";
     }).join("");
@@ -981,13 +991,14 @@
       const actions = document.createElement("div");
       actions.className = "manager-stage-actions";
       actions.innerHTML = '<button type="button" data-stage-action="back"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Voltar</button>' +
-        '<div class="stage-counter"><span class="stage-position">1/54</span><button type="button" class="stage-wake-dot" data-stage-action="wake-status" aria-label="Tela não está bloqueada" title="Tela não está bloqueada"></button></div>' +
+        '<div class="stage-counter"><span class="stage-position">1</span><button type="button" class="stage-wake-dot" data-stage-action="wake-status" aria-label="Tela não está bloqueada" title="Tela não está bloqueada"></button></div>' +
         '<button type="button" data-stage-action="edit" aria-label="Editar música" title="Editar música"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.8 7.7a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14.8 6.7 3 3"/></svg></button>' +
         '<details class="stage-more-menu"><summary aria-label="Mais controles" title="Mais controles">•••</summary><div class="stage-more-panel">' +
         '<div class="stage-switch-holder"></div>' +
         '<button type="button" data-stage-action="countdown" aria-pressed="true">Contagem 3 · 2 · 1: ligada</button>' +
         '<button type="button" class="manager-stage-mode" data-stage-action="mode"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8l14 8M5 16l14-8"/></svg>Manter tela acesa</button>' +
           '<button type="button" data-stage-action="favorite">☆ Favoritar</button>' +
+        '<button type="button" data-stage-action="v5-tuner">Afinador</button><button type="button" data-stage-action="v5-practice">Modo ensaio</button><button type="button" data-stage-action="v5-metronome">Metrônomo</button>' +
         '<div class="stage-font-tools"><button type="button" data-stage-action="font-down">Fonte A−</button><button type="button" data-stage-action="font-up">Fonte A+</button></div>' +
         '<button type="button" data-stage-action="chords">Mostrar / ocultar acordes</button>' +
         '<button type="button" data-global-action="theme">Tema</button>' +
@@ -1143,6 +1154,7 @@
   }
 
   async function playGuide(songId) {
+    if(currentGuideAudioSongId===songId&&currentGuideAudio){const player=currentGuideAudio;const playing=!player.paused;if(playing)player.pause();else await player.play().catch(()=>toast("Não foi possível retomar o guia."));document.querySelectorAll(".manager-audio-guide").forEach(guide=>{if(guide.dataset.songId===songId){const b=guide.querySelector('[data-guide-action="play"]');if(b)b.textContent=player.paused?"Ouvir":"Pausar";}});return;}
     try {
       const record = await getAudio(songId);
       if (!record) {
@@ -1153,6 +1165,9 @@
       stopGuidePlayback();
       currentGuideUrl = URL.createObjectURL(record.blob);
       currentGuideAudio = new Audio(currentGuideUrl);
+      const player=currentGuideAudio;
+      const controls=[...document.querySelectorAll(".manager-audio-guide")].filter(el=>el.dataset.songId===songId);
+      for(const guide of controls){const button=guide.querySelector('[data-guide-action="play"]');if(button)button.textContent="Pausar";let progress=guide.querySelector(".v5-guide-progress");if(!progress){progress=document.createElement("progress");progress.className="v5-guide-progress";progress.max=1;progress.value=0;guide.querySelector(".manager-guide-controls")?.append(progress);}player.addEventListener("timeupdate",()=>{if(Number.isFinite(player.duration)&&player.duration>0)progress.value=player.currentTime/player.duration});player.addEventListener("ended",()=>{if(button)button.textContent="Ouvir";progress.value=0});}
       currentGuideAudioSongId = songId;
       currentGuideAudio.onended = () => {
         currentGuideAudio = null;
@@ -1699,6 +1714,17 @@
   }
 
   function handlePlaylistClick(event) {
+    const sort = event.target.closest("[data-v5-sort]");
+    if (sort) {
+      const list = playlists.find(x => x.id === sort.dataset.v5Sort);
+      if (!list) return;
+      const original = list.songIds.slice();
+      const info = original.map((id,index)=>{ const song=getSong(id); const proc=song && processSong(getMasterSong(song),state.opts);return {id,index,capo:proc?.capo??99,key:proc?.realKey||"",title:song?.title||id};});
+      info.sort((a,b)=>a.capo-b.capo||a.key.localeCompare(b.key)||a.index-b.index);
+      const preview=info.map((x,i)=>(i+1)+". "+x.title+" · Capo "+(x.capo===99?"?":x.capo)+" · "+x.key).join("\n");
+      if(window.confirm("Nova ordem sugerida. Aplicar?\n\n"+preview)){ list.songIds=info.map(x=>x.id);playlistChanged(list);toast("Setlist reorganizada.");}
+      return;
+    }
     const saveName = event.target.closest("[data-save-playlist-name]");
     if (saveName) {
       const playlist = playlists.find(item => item.id === saveName.dataset.savePlaylistName);
@@ -1783,6 +1809,11 @@
         const song = getSong(state.selectedId);
         const isFavorite = song && toggleSongFavorite(song.id);
         action.textContent = isFavorite ? "★ Favorita" : "☆ Favoritar";
+      } else if (action.dataset.stageAction.startsWith("v5-")) {
+        const kind=action.dataset.stageAction.slice(3), savedContext=playbackContext?{...playbackContext}:null, songId=state.selectedId, savedScroll=window.scrollY;
+        window.CifraV5Tools?.open(kind);
+        const view=document.getElementById(kind==="tuner"?"manager-tuner-view":"manager-tools-view");
+        if(view){const old=view.querySelector(".v5-stage-return");if(old)old.remove();const back=document.createElement("button");back.className="v5-action v5-stage-return";back.type="button";back.textContent="‹ Voltar ao palco";view.prepend(back);back.addEventListener("click",()=>{back.remove();window.CifraV5Tools?.close();openSong(songId,savedContext?.playlistId||"",savedContext?.index??-1);requestAnimationFrame(()=>window.scrollTo(0,savedScroll));},{once:true});}
       } else if (action.dataset.stageAction === "scroll") {
         const control = document.getElementById("stage-scroll");
         if (control) {
@@ -1979,6 +2010,12 @@
     if (button && !button.disabled) v3Move(Number(button.dataset.playlistStep));
   });
   document.getElementById("stage-root").addEventListener("click", handleStageClick);
+  let v5Drag=null;
+  const v5ListRoot=document.getElementById("manager-playlist-list");
+  v5ListRoot.addEventListener("dragstart",event=>{const row=event.target.closest("[data-v5-playlist]");if(!row)return;v5Drag={list:row.dataset.v5Playlist,song:row.dataset.v5Song};event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain","setlist");row.classList.add("v5-dragging");});
+  v5ListRoot.addEventListener("dragover",event=>{const row=event.target.closest("[data-v5-playlist]");if(v5Drag&&row?.dataset.v5Playlist===v5Drag.list){event.preventDefault();event.dataTransfer.dropEffect="move";}});
+  v5ListRoot.addEventListener("drop",event=>{const row=event.target.closest("[data-v5-playlist]");if(!v5Drag||row?.dataset.v5Playlist!==v5Drag.list)return;event.preventDefault();const list=playlists.find(x=>x.id===v5Drag.list);const from=list?.songIds.indexOf(v5Drag.song),to=list?.songIds.indexOf(row.dataset.v5Song);if(from>=0&&to>=0&&from!==to){const [id]=list.songIds.splice(from,1);list.songIds.splice(to,0,id);playlistChanged(list);}v5Drag=null;});
+  v5ListRoot.addEventListener("dragend",()=>{v5Drag=null;v5ListRoot.querySelectorAll(".v5-dragging").forEach(x=>x.classList.remove("v5-dragging"))});
   window.RepertoireManager = {
     persist,
     syncNow,
