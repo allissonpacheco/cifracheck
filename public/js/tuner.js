@@ -273,9 +273,9 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   function updateFilterTargets() { if (filters.length < 2) return; filters[0].frequency.value = 55; filters[1].frequency.value = 1400; }
   function updateModeCaption() {
     if (!ui.modeCaption) return;
-    if (state.mode !== "manual") { ui.modeCaption.textContent = "AUTO"; return; }
-    if (state.selected === null) { ui.modeCaption.textContent = "MANUAL · selecione a corda"; return; }
-    ui.modeCaption.textContent = "MANUAL · " + noteForMidi(presetMidi(state.selected)) + " (" + (6 - state.selected) + "ª)";
+    if (state.mode !== "manual") { ui.modeCaption.textContent = "Auto"; return; }
+    if (state.selected === null) { ui.modeCaption.textContent = "Manual \u00b7 selecione a corda"; return; }
+    ui.modeCaption.textContent = "Manual \u00b7 " + noteForMidi(presetMidi(state.selected)) + " (" + (6 - state.selected) + "ª)";
   }
   function updateDiagnostic() {
     if (ui.diagnostic) ui.diagnostic.textContent = captureEngine + " · " + (audioContext ? audioContext.state : "sem contexto") + " · RMS " + signalRms.toFixed(3);
@@ -310,10 +310,10 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     ui.cents.textContent = "--";
     ui.instruction.textContent = "";
     ui.direction.textContent = message || "Toque uma corda ou ative o microfone";
-    ui.signalState.textContent = stream ? "MICROFONE ATIVO" : "PRONTO PARA AFINAR";
+    ui.signalState.textContent = stream ? "Microfone ativo" : "Aguardando corda";
     ui.meter.dataset.tunerState = "idle";
     latestCents = 0;
-    if (ui.quality) ui.quality.textContent = "CLAREZA --%"; if (ui.qualityBar) ui.qualityBar.style.width = "0%";
+    if (ui.quality) ui.quality.textContent = "Clareza --%"; if (ui.qualityBar) ui.qualityBar.style.width = "0%";
     if (canvasContext) drawTunerCanvas(performance.now());
     ui.meter.classList.toggle("is-listening", Boolean(stream));
     inTuneSince = 0;
@@ -384,7 +384,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     state.resumeAutoAfterManual = false;
     ui.autoToggle.classList.toggle("active", state.mode === "auto");
     ui.autoToggle.setAttribute("aria-checked", String(state.mode === "auto"));
-    resetReading(state.mode === "manual" ? "Toque uma corda ou ative AUTO" : "Toque uma corda ou ative o microfone");
+    resetReading(state.mode === "manual" ? "Toque uma corda ou ative Auto" : "Toque uma corda ou ative o microfone");
     savePreferences();
   }
 
@@ -409,10 +409,10 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     ui.cents.textContent = "0 c";
     ui.instruction.textContent = "Referência";
     ui.direction.textContent = message || "Tom sintetizado para afinar de ouvido";
-    ui.signalState.textContent = "CORDA " + (6 - index) + " · " + Math.round(frequency) + " HZ";
+    ui.signalState.textContent = "Corda " + (6 - index) + " \u00b7 " + Math.round(frequency) + " Hz";
     ui.meter.dataset.tunerState = "reference";
     latestCents = 0;
-    if (ui.quality) ui.quality.textContent = "CLAREZA --%";
+    if (ui.quality) ui.quality.textContent = "Clareza --%";
     if (canvasContext) drawTunerCanvas(performance.now());
   }
 
@@ -523,7 +523,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       ui.autoToggle.classList.toggle("active", state.mode === "auto");
       ui.autoToggle.setAttribute("aria-checked", String(state.mode === "auto"));
       stopReferenceSounds();
-      resetReading(state.mode === "auto" ? "Toque uma corda ou ative o microfone" : "Toque uma corda ou ative AUTO");
+      resetReading(state.mode === "auto" ? "Toque uma corda ou ative o microfone" : "Toque uma corda ou ative Auto");
       savePreferences();
       return;
     }
@@ -585,7 +585,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     let tunerState, instruction; if (cents <= -35) { tunerState = "flat-strong"; instruction = "Aperte bem a corda \u2191"; } else if (cents <= -10) { tunerState = "flat"; instruction = "Aperte um pouco \u2191"; } else if (cents < -3.5) { tunerState = "flat-near"; instruction = "Quase l\u00e1, suba de leve \u2191"; } else if (cents <= 3.5) { tunerState = "in-tune"; instruction = "Afinada! \u2713"; } else if (cents <= 12) { tunerState = "sharp-near"; instruction = "Quase l\u00e1, solte de leve \u2193"; } else if (cents <= 35) { tunerState = "sharp"; instruction = "Solte a corda \u2193"; } else if (cents <= 70) { tunerState = "sharp-strong"; instruction = "Solte bem a corda \u2193"; } else if (correctOctave && confidence >= .86) { tunerState = "sharp-danger"; instruction = "Afrouxe a corda agora sen\u00e3o pode quebrar! \u26a0"; } else { tunerState = "sharp-strong"; instruction = "Solte bem a corda \u2193"; }
     ui.note.textContent = note.note; ui.separator.hidden = false; ui.frequency.textContent = frequency.toFixed(1) + " Hz"; ui.cents.textContent = (cents > 0 ? "+" : "") + cents.toFixed(1) + " c"; ui.instruction.textContent = instruction;
     ui.direction.textContent = state.mode === "manual" ? "Corda " + (6-state.selected) + " \u00b7 ajuste at\u00e9 o centro" : state.preset === "chromatic" ? "Crom\u00e1tico \u00b7 corda mais pr\u00f3xima: " + (6-stringIndex) + "\u00aa" : "Corda " + (6-stringIndex) + " \u00b7 " + (cents < 0 ? "grave" : cents > 0 ? "aguda" : "no tom");
-    ui.signalState.textContent = stable ? "AFINADA" : "SINAL DETECTADO"; ui.meter.dataset.tunerState = stable ? "in-tune" : tunerState; if (state.mode === "manual") markSelectedString(stable); else markDetectedString(stringIndex,stable); if (stable) ui.note.setAttribute("aria-label",note.note+", afinada"); else ui.note.removeAttribute("aria-label");
+    ui.signalState.textContent = stable ? "Afinada" : "Sinal detectado"; ui.meter.dataset.tunerState = stable ? "in-tune" : tunerState; if (state.mode === "manual") markSelectedString(stable); else markDetectedString(stringIndex,stable); if (stable) ui.note.setAttribute("aria-label",note.note+", afinada"); else ui.note.removeAttribute("aria-label");
     centsHistory.push({ time: now, cents }); while (centsHistory.length && now - centsHistory[0].time > 2200) centsHistory.shift();
   }
   function processPitchFrame(frame, now) {
@@ -621,7 +621,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     }
     lastPitchAt = now;
     smoothedFrequency = reading.frequency;
-    ui.quality.textContent = "CLAREZA " + Math.round(reading.confidence * 100) + "%";
+    ui.quality.textContent = "Clareza " + Math.round(reading.confidence * 100) + "%";
     ui.quality.style.setProperty("--quality", Math.round(reading.confidence * 100) + "%");
     if (ui.qualityBar) ui.qualityBar.style.width = Math.round(reading.confidence * 100) + "%";
     updatePitchDisplay(reading.frequency, now, reading.confidence);
@@ -682,7 +682,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   function updateMicButton(active) {
     ui.micToggle.classList.toggle("is-listening", active);
     root.classList.toggle("is-listening", active);
-    ui.micToggle.querySelector("span").textContent = active ? "Ouvindo... (Pausar)" : "Ativar microfone";
+    ui.micToggle.querySelector("span").textContent = active ? "Ouvindo · Pausar" : "Ativar microfone";
     ui.meter.classList.toggle("is-listening", active);
   }
 
@@ -750,7 +750,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       console.warn("[etapa:" + stage + "] " + detail, error);
       resetReading("Use o modo manual ou tente ativar novamente");
       setStatus("[etapa:" + stage + "] " + detail, true);
-      ui.signalState.textContent = "MICROFONE INDISPONÍVEL";
+      ui.signalState.textContent = "Microfone indispon\u00edvel";
       updateDiagnostic();
     };
 
@@ -898,7 +898,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       lastPitchAt = 0;
       updateMicButton(true);
       setStatus("Microfone ativo. Toque uma corda isolada para melhor precisão.", false);
-      ui.signalState.textContent = useWorklet ? "WORKLET · aguardando sinal" : "ANALYSER · 8192 AMOSTRAS";
+      ui.signalState.textContent = useWorklet ? "Worklet · aguardando sinal" : "Analyser · 8192 amostras";
       ui.meter.classList.add("is-listening");
       requestWakeLockForTuner(token);
       animationFrame = requestAnimationFrame(processAudioFrame);

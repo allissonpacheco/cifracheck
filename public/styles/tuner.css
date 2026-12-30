@@ -4,8 +4,8 @@
   .tuner-tuning-select .ui-icon { width: 17px; height: 17px; color: var(--accent); }
   .tuner-tuning-select .tuner-chevron { width: 14px; height: 14px; color: var(--text-muted); }
   .tuner-mode-caption { color: var(--text-muted); font-size: 9px; font-weight: 750; letter-spacing: .14em; }
-  .tuner-meter-panel { --tuner-tone: var(--text-muted); position: relative; overflow: hidden; padding: 10px 14px 8px; border: 1px solid var(--border); border-radius: 18px; background: linear-gradient(145deg, rgba(25,43,74,.68), rgba(12,24,43,.84)); }
-  body.theme-paper .tuner-meter-panel, body.theme-sun .tuner-meter-panel { background: linear-gradient(145deg, #fff, #edf3fa); }
+  .tuner-meter-panel { --tuner-tone: var(--text-muted); position: relative; overflow: hidden; padding: 10px 14px 8px; border: 1px solid var(--border); border-radius: 18px; background:var(--surface); }
+  body.theme-paper .tuner-meter-panel, body.theme-sun .tuner-meter-panel { background:var(--surface); }
   .tuner-meter-panel.is-flat, .tuner-meter-panel.is-sharp { --tuner-tone: var(--amber); }
   .tuner-meter-panel.is-far-flat, .tuner-meter-panel.is-far-sharp { --tuner-tone: var(--danger); }
   .tuner-meter-panel.is-near-tune, .tuner-meter-panel.is-in-tune { --tuner-tone: var(--ok); }
@@ -339,7 +339,7 @@
   .home-search input::placeholder { color: var(--text-muted); opacity: .9; }
   .home-search > button { display: grid; width: 30px; height: 30px; flex: 0 0 30px; place-items: center; border: 0; border-radius: 9px; background: var(--surface-elev); color: var(--text); }
   .home-search > button .ui-icon { width: 17px; height: 17px; }
-  .home-hero { position: relative; display: flex; min-height: 207px; align-items: center; overflow: hidden; padding: 22px 25px; border: 1px solid var(--border); border-radius: 22px; background: radial-gradient(circle at 94% 8%, rgba(143,180,232,.23), transparent 38%), linear-gradient(118deg, #111f36, #152b4b 72%, #1a3152); box-shadow: 0 12px 28px rgba(0,0,0,.13); }
+  .home-hero { position: relative; display: flex; min-height: 207px; align-items: center; overflow: hidden; padding: 22px 25px; border: 1px solid var(--border); border-radius: 22px; background:var(--surface); box-shadow: 0 12px 28px rgba(0,0,0,.13); }
   .home-hero-copy { position: relative; z-index: 1; display: grid; justify-items: start; gap: 9px; }
   .home-greeting { margin: 0; color: #b6c8e3; font-size: 12px; font-weight: 650; }
   .home-hero h1 { margin: 0; color: #f3f7fd; font-size: clamp(24px, 3vw, 32px); font-weight: 780; letter-spacing: -.045em; }
@@ -396,7 +396,7 @@
   body.theme-paper .global-nav-item.active { background: #e8effd; color: #1d4ed8; }
   body.theme-paper .global-nav-item.active::before { background: #1d4ed8; }
   body.theme-paper .global-header-theme { color: #1d4ed8; }
-  body.theme-paper .home-hero { background: radial-gradient(circle at 94% 8%, rgba(29,78,216,.14), transparent 38%), linear-gradient(118deg, #ffffff, #e8effd 76%, #dce8fa); }
+  body.theme-paper .home-hero { background:var(--surface); }
   body.theme-paper .home-hero h1 { color: #132033; }
   body.theme-paper .home-greeting, body.theme-paper .home-weather { color: #425572; }
   body.theme-paper .home-hero-art { opacity: .55; }
@@ -522,9 +522,9 @@
     padding: 8px 11px 7px;
     border: 1px solid var(--border);
     border-radius: 17px;
-    background: linear-gradient(145deg, rgba(25,43,74,.68), rgba(12,24,43,.86));
+    background:var(--surface);
   }
-  body.theme-paper .tuner-meter-panel { background: linear-gradient(145deg, #fff, #edf3fa); }
+  body.theme-paper .tuner-meter-panel { background:var(--surface); }
   .tuner-meter-topline { min-height: 13px; font-size: 8px; }
   .tuner-meter-live-dot { width: 6px; height: 6px; }
   .tuner-meter-panel.is-listening .tuner-meter-live-dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(52,211,153,.12); }
@@ -847,3 +847,38 @@ body.theme-paper .tuner-auto-toggle.active i { background: #10b981; }
   .tuner-meter-guidance strong { font-size: 8.5px; }
   .tuner-meter-guidance span { font-size: 7.5px; }
 }
+
+/* Flat, integrated tuner instrument */
+.tuner-meter-panel { border:0 !important; border-radius:12px; background:var(--surface) !important; background-image:none !important; }
+.tuner-meter-panel.is-listening .tuner-meter-live-dot,.tuner-meter-panel.is-in-tune .tuner-meter-live-dot { box-shadow:none !important; }
+.tuner-meter-topline { text-transform:none; letter-spacing:normal; font-weight:600; }
+.tuner-quality-label { font:600 8px var(--sans); letter-spacing:normal; text-transform:none; }
+.tuner-mode-caption { letter-spacing:normal; }
+.tuner-note-line strong,.tuner-meter-guidance strong { font-weight:600; }
+.tuner-meter-guidance { text-transform:none; }
+.tuner-mic-button { min-width:0; width:auto; min-height:44px; padding:0 16px; border-radius:10px; background:var(--primary-bg) !important; color:var(--primary-ink) !important; }
+.tuner-mic-button.is-listening { background:#17222e !important; border-color:#22c55e !important; color:#edf0f5 !important; }
+.tuner-string-button.active { box-shadow:none !important; }
+.tuner-string-button.is-in-tune { background:rgba(34,197,94,.12); border-color:#22c55e; color:#22c55e; }
+.tuner-string-button.is-in-tune i { background:#22c55e; }
+.tuner-tuner.active > circle:first-of-type,.tuner-string.active { filter:none !important; }
+.tuner-string.is-in-tune { filter:none !important; }
+.tuner-headstock { filter:none !important; }
+body.theme-paper .tuner-mic-button { background:rgba(255,255,255,.95) !important; color:#14171c !important; }
+body.theme-paper .tuner-mic-button.is-listening { background:#fff !important; border-color:#22c55e !important; color:#14171c !important; }
+
+.home-hero { min-height:0; border:0 !important; border-radius:14px; background:var(--surface-elev) !important; }
+.home-card { border:0; border-bottom:1px solid var(--border); border-radius:12px; background:var(--surface); }
+.tuner-reference-button,.tuner-tuning-select,.settings-close,.tuner-preset,.tuner-sheet-header button { border-radius:9px; }
+
+.home-card-title .manager-eyebrow,.tuner-sheet-header small,.stage-sheet-header small { letter-spacing:normal; text-transform:none; font-weight:600; }
+
+/* Reserve success green for tuned strings and the active wake lock. */
+.tuner-meter-panel.is-near-tune { --tuner-tone:var(--accent); }
+.tuner-meter-panel.is-listening .tuner-meter-live-dot { background:var(--accent); }
+.tuner-auto-toggle.active { background:var(--accent-dim); border-color:var(--accent); color:var(--accent); }
+.tuner-auto-toggle.active i { background:var(--accent); }
+.tuner-diagnostic-meter i { background:var(--accent); }
+.stage-capo-option.no-barre small { color:var(--accent); }
+.tuner-string-button.is-in-tune,.tuner-string.is-in-tune,.tuner-string-indicator.is-in-tune { border-color:var(--ok); stroke:var(--ok); fill:var(--ok); color:var(--ok); filter:none; }
+.tuner-string-button.is-in-tune { background:rgba(34,197,94,.12); }

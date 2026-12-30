@@ -1,5 +1,5 @@
 "use strict";
-const CACHE_NAME = "cifracheck-shell-v12";
+const CACHE_NAME = "cifracheck-shell-v13";
 const APP_SHELL = [
   "./app-icon.svg",
   "./apple-touch-icon.png",

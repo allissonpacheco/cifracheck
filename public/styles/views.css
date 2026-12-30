@@ -790,7 +790,7 @@ button.tactile-pressed,.chip.tactile-pressed,.song-item.tactile-pressed,.tab-btn
   }
   body.stage-live {
     --bg: #080f1c;
-    --bg-ambient: radial-gradient(circle at 80% 0%, #162a4a 0%, #0a1426 48%, #070d18 100%);
+    --bg-ambient:none;
     --bg-elev: #111f36;
     --bg-glass: rgba(25, 43, 74, 0.72);
     --bg-solid: #0a1426;
@@ -907,3 +907,30 @@ button.tactile-pressed,.chip.tactile-pressed,.song-item.tactile-pressed,.tab-btn
   .manager-tuner-placeholder h2 { margin: 0; font-size: 24px; }
   .manager-tuner-placeholder p:last-child { max-width: 360px; color: var(--text-muted); font-size: 13px; line-height: 1.5; }
   .tuner-screen { width: min(100%, 900px); margin: 0 auto; }
+
+/* Cifracheck / flat studio palette */
+:root { --bg:#0b0e14; --bg-ambient:none; --surface:#131720; --surface-solid:#131720; --surface-elev:#1b212d; --bg-elev:#1b212d; --bg-glass:#131720; --bg-solid:#131720; --border:rgba(255,255,255,.08); --border-strong:rgba(255,255,255,.16); --text:#edf0f5; --text-muted:#8b95a7; --accent:#6096e6; --accent-dim:rgba(96,150,230,.12); --accent-strong:#eef1f6; --accent-ink:#0b0e14; --primary-bg:#eef1f6; --primary-ink:#0b0e14; --chord-stage:#8fb8f5; --ok:#22c55e; --radius:14px; --radius-sm:9px; }
+body.theme-paper, body.theme-sun { color-scheme:light; --bg:#f6f6f4; --bg-ambient:none; --surface:#fff; --surface-solid:#fff; --surface-elev:#ecece8; --bg-elev:#ecece8; --bg-glass:#fff; --bg-solid:#fff; --border:rgba(15,23,42,.09); --border-strong:rgba(15,23,42,.16); --text:#14171c; --text-muted:#616976; --accent:#1d4ed8; --accent-dim:rgba(29,78,216,.10); --accent-strong:#14171c; --accent-ink:#fff; --primary-bg:#14171c; --primary-ink:#fff; --chord-stage:#1d4ed8; }
+body.stage-live { --bg:#0b0e14; --bg-ambient:none; --surface:#131720; --surface-solid:#131720; --surface-elev:#1b212d; --bg-elev:#1b212d; --bg-glass:#131720; --bg-solid:#131720; --text:#edf0f5; --text-muted:#8b95a7; --accent:#6096e6; --accent-strong:#eef1f6; --accent-ink:#0b0e14; --chord-stage:#8fb8f5; background:var(--bg); background-image:none; }
+:where(body,.sidebar,.topbar,.workspace,.glass-card,.stage-card,.manager-playlist-card,.manager-create-playlist,.manager-sync-card,.manager-form,.modal-box,.stage-mini,.bottom-tabs,.thumb-bar,.manager-tuner-placeholder,.manager-menu-panel,.stage-countdown-card,.toast) { background-image:none !important; }
+:where(.sidebar,.topbar,.glass-card,.stage-card,.manager-playlist-card,.manager-create-playlist,.manager-sync-card,.manager-form,.modal-box,.stage-mini,.bottom-tabs,.thumb-bar,.manager-tuner-placeholder,.manager-menu-panel,.stage-countdown-card,.toast) { box-shadow:none !important; }
+.glass-card,.manager-playlist-card,.manager-create-playlist,.manager-sync-card,.manager-form,.modal-box { border-radius:13px; }
+.glass-card > .glass-card,.manager-playlist-card .manager-playlist-chip,.manager-form .field { border-color:transparent; }
+.btn,.manager-new-song,.manager-icon-button,.manager-menu-trigger,.manager-library-tools select,.manager-form input,.manager-form textarea,.manager-inline-form input,.manager-sync-card input,.quick-filter,.preview-toggle,.preview-option { border-radius:9px; }
+.song-header-title h2,.manager-header h1,.manager-tab,.pane-head h3 { letter-spacing:-.025em; }
+.manager-eyebrow,.field label,.pane-head h3,.manager-song-tag-exception { text-transform:none; letter-spacing:normal; font-weight:600; }
+.bottom-tabs { background:#0d1016 !important; border-top:1px solid var(--border) !important; }
+body.theme-paper .bottom-tabs,body.theme-sun .bottom-tabs { background:#fff !important; }
+.bottom-tabs button.active { background:transparent !important; color:var(--accent) !important; font-weight:650; }
+.global-nav-item.active { background:transparent !important; color:var(--accent) !important; }
+.global-nav-item.active::before { display:none !important; }
+.stage-card { border-radius:12px; border-color:var(--border); }
+.stage-countdown-card { border-radius:14px; background:var(--surface); }
+.manager-playlist-chip,.quick-filter { border-radius:9px; }
+
+button,input,select,textarea,.btn,.chip,.pill,.quick-filter{border-radius:9px} .tuner-string-button,.manager-play-button,.manager-avatar{border-radius:50%} .global-brand-mark{border-radius:8px}
+
+.home-hero { background:var(--surface-elev) !important; border:0; border-radius:14px; }
+.home-card { border:0; border-bottom:1px solid var(--border); border-radius:12px; background:var(--surface); }
+
+.manager-header h1,.song-header-title h2,.manager-form-heading h2 { font-weight:600; letter-spacing:-.025em; }
