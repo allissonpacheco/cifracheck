@@ -8,9 +8,25 @@ async function readJson(url, cacheKey, validate) {
   catch (networkError) { const cached = readCache(cacheKey); if (validate(cached)) return cached; throw new Error("Falha carregando " + url + ": " + networkError.message); }
 }
 async function loadProjectData() {
-  const songs = await readJson(SONGS_URL, SONGS_CACHE_KEY, value => Array.isArray(value) && value.length === 54 && new Set(value.map(song => song.id)).size === 54);
-  const resenha = await readJson(RESENHA_URL, RESENHA_CACHE_KEY, value => value && Array.isArray(value.songs));
-  window.__CIFRACHECK_SONGS__ = songs; window.__EMBEDDED_RESENHA__ = resenha; return { songs, resenha };
+  const [songsResult, resenhaResult] = await Promise.allSettled([
+    readJson(SONGS_URL, SONGS_CACHE_KEY, value => Array.isArray(value) && value.length === 54 && new Set(value.map(song => song.id)).size === 54),
+    readJson(RESENHA_URL, RESENHA_CACHE_KEY, value => value && Array.isArray(value.songs))
+  ]);
+  const warnings = [];
+  let songs = songsResult.status === "fulfilled" ? songsResult.value : null;
+  let resenha = resenhaResult.status === "fulfilled" ? resenhaResult.value : null;
+  if (!songs && resenha && Array.isArray(resenha.songs)) songs = resenha.songs;
+  if (!songs) {
+    songs = [];
+    warnings.push({ stage: "songs.json", error: songsResult.reason || new Error("Dados de músicas indisponíveis.") });
+  }
+  if (!resenha) {
+    resenha = { songs: [] };
+    warnings.push({ stage: "resenha.json", error: resenhaResult.reason || new Error("Dados da resenha indisponíveis.") });
+  }
+  window.__CIFRACHECK_SONGS__ = songs;
+  window.__EMBEDDED_RESENHA__ = resenha;
+  return { songs, resenha, warnings };
 }
 async function migrateLegacyDatabaseV2() {
   return new Promise((resolve, reject) => { const request = indexedDB.open("caderno-sertanejo-offline", 2); request.onsuccess = () => { request.result.close(); resolve(true); }; request.onerror = () => reject(request.error || new Error("Falha abrindo IndexedDB v2")); request.onblocked = () => reject(new Error("Feche as outras abas para migrar o IndexedDB")); });

@@ -26,6 +26,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
 (() => {
   "use strict";
 
+  if (window.GuitarTuner && window.GuitarTuner.mounted) return;
+
   const root = document.getElementById("manager-tuner-view");
   if (!root) return;
 
@@ -72,6 +74,19 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       return {};
     }
   })();
+  function setAudioSessionType(type) {
+    const helper = window.CifraAudio && window.CifraAudio.setSessionType;
+    if (typeof helper === "function") return helper(type);
+    if (!("audioSession" in navigator) || !navigator.audioSession) return false;
+    try {
+      if (type === "playback" && navigator.audioSession.type === "play-and-record") return false;
+      navigator.audioSession.type = type;
+      return true;
+    } catch (error) {
+      console.warn("Falha ajustando audioSession:", error);
+      return false;
+    }
+  }
   const state = {
     preset: Object.prototype.hasOwnProperty.call(PRESETS, saved.preset) ? saved.preset : "standard",
     a4: Number.isFinite(Number(saved.a4)) ? Math.min(446, Math.max(432, Number(saved.a4))) : 440,
@@ -219,7 +234,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     if (!AudioContextConstructor) throw new Error("Este navegador não oferece áudio local.");
     audioContext = new AudioContextConstructor();
     try {
-      window.CifraAudio.setSessionType("playback");
+      setAudioSessionType("playback");
     } catch (error) {
       console.warn("Não foi possível ajustar a sessão de áudio:", error);
     }
@@ -627,7 +642,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     const hadStream = Boolean(stream);
     if (stream) stream.getTracks().forEach(track => track.stop());
     stream = null;
-    window.CifraAudio.setSessionType("auto");
+    setAudioSessionType("auto");
     if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; }
     if (silentGain) { silentGain.disconnect(); silentGain = null; }
     if (source) { source.disconnect(); source = null; }
@@ -652,15 +667,15 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   async function startMic() {
     const mediaDevices = navigator.mediaDevices;
     if (!mediaDevices || typeof mediaDevices.getUserMedia !== "function") { setStatus("[etapa:suporte] Contexto inseguro ou API indispon\u00edvel (" + location.protocol + ")", true); return; }
-    const token = ++generation; updateMicButton(true); setStatus("Aguardando permiss\u00e3o do microfone...", false);
+    const token = ++generation; updateMicButton(true); ui.micToggle.querySelector("span").textContent = "Solicitando permiss\u00e3o..."; setStatus("Solicitando permiss\u00e3o do microfone...", false);
     const reportError = (stage, error) => {
       if (token !== generation) return; if (stream) stream.getTracks().forEach(track => track.stop()); stream = null;
       if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; } if (silentGain) { silentGain.disconnect(); silentGain = null; }
       if (source) { source.disconnect(); source = null; } if (analyser) { try { analyser.disconnect(); } catch (_) {} analyser = null; } filters.forEach(filter => { try { filter.disconnect(); } catch (_) {} }); filters = []; fallbackBuffer = null; workletRing = null;
-      if (audioContext && audioContext.state !== "closed") audioContext.close().catch(() => {}); audioContext = null; window.CifraAudio.setSessionType("auto"); updateMicButton(false);
+      if (audioContext && audioContext.state !== "closed") audioContext.close().catch(() => {}); audioContext = null; setAudioSessionType("auto"); updateMicButton(false);
       const detail = (error && error.name || "Error") + ": " + (error && error.message || String(error)); console.warn("[etapa:" + stage + "] " + detail, error); resetReading("Use o modo manual ou tente ativar novamente"); setStatus("[etapa:" + stage + "] " + detail, true); ui.signalState.textContent = "MICROFONE INDISPON\u00cdVEL";
     };
-    try { if ("audioSession" in navigator) { const configured = window.CifraAudio.setSessionType("play-and-record"); if (!configured && navigator.audioSession.type !== "play-and-record") throw new Error("N\u00e3o foi poss\u00edvel configurar play-and-record."); } }
+    try { if ("audioSession" in navigator) { const configured = setAudioSessionType("play-and-record"); if (!configured && navigator.audioSession.type !== "play-and-record") throw new Error("N\u00e3o foi poss\u00edvel configurar play-and-record."); } }
     catch (error) { reportError("audioSession", error); return; }
     let requestedStream;
     try { requestedStream = await mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
@@ -739,10 +754,16 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     if (referenceSounds.size) stopReferenceSounds();
     else playReference(state.selected === null ? 0 : state.selected);
   });
-  ui.micToggle.addEventListener("click", () => {
-    if (stream || ui.micToggle.classList.contains("is-listening")) stopMicrophone(true);
-    else startMic();
-  });
+  if (ui.micToggle.dataset.listenerBound !== "true") {
+    ui.micToggle.addEventListener("click", () => {
+      if (stream || ui.micToggle.classList.contains("is-listening")) stopMicrophone(true);
+      else startMic().catch(error => {
+        updateMicButton(false);
+        setStatus("[etapa:audioCtx] " + (error && error.name || "Error") + ": " + (error && error.message || String(error)), true);
+      });
+    });
+    ui.micToggle.dataset.listenerBound = "true";
+  }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && (stream || ui.micToggle.classList.contains("is-listening"))) stopMicrophone(false);
   });
@@ -751,5 +772,5 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     if (root.classList.contains("hidden") && (stream || audioContext || wakeLock || referenceSounds.size || ui.micToggle.classList.contains("is-listening"))) stop();
   }).observe(root, { attributes: true, attributeFilter: ["class"] });
 
-  window.GuitarTuner = { stop };
+  window.GuitarTuner = { stop, mounted: true };
 })();
