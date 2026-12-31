@@ -3,11 +3,13 @@
 (() => {
   "use strict";
   const DB_NAME = "cifracheck-media-v1", STORE = "items";
-  const MAX_AUDIO = 12 * 1024 * 1024, MAX_COVER = 2 * 1024 * 1024;
+  const MAX_AUDIO = 12 * 1024 * 1024, MAX_COVER = 2 * 1024 * 1024, MAX_SOURCE_AUDIO=20*1024*1024, PREVIEW_SECONDS=5;
+  const UUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  const safeId=v=>UUID.test(String(v||""))?String(v).toLowerCase():"";
   let opening = null;
   const pending = new Map(), coverUrls = new Map();
   let knownKeys = null;
-  const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+&\s+/g," e ").replace(/[^a-z0-9]+/g," ").trim();
+  const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s+&\s+/g," e ").replace(/[^\p{L}\p{N}]+/gu," ").trim();
   const key = (songId,kind) => kind + ":" + String(songId);
   const covers = [];
   function reference(releaseId, album, artist, titles) {
@@ -19,7 +21,18 @@
   reference("40f661de-85c8-434c-a6dd-bc0228618b62","De Volta aos Bares","Bruno & Marrone",["Duas Vezes Você","Não Tente Me Impedir","Favo de Mel"]);
   reference("7a9940f6-b5e7-466d-912e-9cca14592af3","Borboletas","Victor & Leo",["Borboletas"]);
   reference("617b61b4-15a0-429d-8a4d-d63753b4e81b","Sonhos, amores e sucessos","Bruno & Marrone",["Vida vazia","Programa de fim de semana","Te amar foi ilusão","Bijuteria","Ligação urbana","Inevitável"]);
+  function catalogCover(song,group=false) {
+    const info=song.catalog;
+    if(!info||normalize(info.title)!==normalize(song.title)||normalize(info.artist)!==normalize(song.artist))return null;
+    const releaseId=safeId(info.releaseId),groupId=safeId(info.releaseGroupId),id=group?groupId:releaseId;
+    if(!id)return null;
+    const type=group?"release-group":"release";
+    return {kind:"release",catalog:true,group,reference:group,album:String(info.album||song.album||"Lançamento"),artist:song.artist,
+      artwork:"https://coverartarchive.org/"+type+"/"+id+"/front-250",source:"https://musicbrainz.org/"+type+"/"+id};
+  }
   function findCover(song) {
+    const chosen=catalogCover(song)||catalogCover(song,true);
+    if(chosen)return chosen;
     const names=[song.artist,song.refArtist].filter(Boolean).map(normalize);
     const match=covers.find(r=>normalize(r.title)===normalize(song.title)&&names.includes(normalize(r.artist)));
     if(!match)return null;
@@ -283,7 +296,7 @@
     function show(item){
       container.classList.toggle("v61-portrait",item?.kind==="portrait");
       onSelection?.(item);
-      if(item)paintCover(container,item.artwork,artworkCaption(item),()=>{if(item.kind==="release")show(findPortrait(song));else show(null)});
+      if(item)paintCover(container,item.artwork,artworkCaption(item),()=>{if(item.kind==="release"){const group=item.catalog&&!item.group?catalogCover(song,true):null;show(group||findPortrait(song));}else show(null)});
     }
     show(selection);
   }
@@ -301,6 +314,52 @@
       if(!Number.isFinite(duration)||duration<0.5||duration>30.1)throw Error("Escolha um trecho de 1 a 30 segundos.");
       return duration;
     } finally {media.removeAttribute("src");media.load();URL.revokeObjectURL(url)}
+  }
+  async function sourceDuration(file){
+    if(!file?.size||file.size>MAX_SOURCE_AUDIO)throw Error("Escolha um áudio local de até 20 MB.");
+    if(!String(file.type||"").startsWith("audio/")&&!/\.(mp3|m4a|wav|ogg|webm|aac|flac)$/i.test(file.name||""))throw Error("Selecione um arquivo de áudio compatível.");
+    const url=URL.createObjectURL(file),player=new Audio();player.preload="metadata";
+    try{
+      const duration=await new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>reject(Error("Tempo limite lendo áudio.")),7000);
+        player.onloadedmetadata=()=>{clearTimeout(timeout);resolve(player.duration)};
+        player.onerror=()=>{clearTimeout(timeout);reject(Error("Formato de áudio não reconhecido."))};player.src=url;
+      });
+      if(!Number.isFinite(duration)||duration<0.5||duration>360)throw Error("Escolha um áudio de 1 segundo a 6 minutos.");
+      return duration;
+    }finally{player.removeAttribute("src");player.load();URL.revokeObjectURL(url);}
+  }
+  // PCM export is a literal slice of decoded user-provided audio. No
+  // compression, synthesis or reconstructed musical content is applied.
+  function encodeSlice(audioBuffer,start=0,maxSeconds=PREVIEW_SECONDS){
+    const rate=Number(audioBuffer?.sampleRate),total=Number(audioBuffer?.length),channels=Math.min(2,Number(audioBuffer?.numberOfChannels));
+    if(!Number.isFinite(rate)||!Number.isInteger(total)||total<1||!channels||rate<8000||rate>192000)throw Error("Áudio decodificado inválido.");
+    const requested=Math.max(1,Math.min(total,Math.round(rate*Math.min(PREVIEW_SECONDS,Math.max(.5,Number(maxSeconds)||PREVIEW_SECONDS)))));
+    const offset=Math.max(0,Math.min(total-requested,Math.round((Number(start)||0)*rate)));
+    const frames=Math.min(requested,total-offset),dataSize=frames*channels*2,bytes=new ArrayBuffer(44+dataSize),view=new DataView(bytes);
+    const ascii=(at,str)=>{for(let i=0;i<str.length;i++)view.setUint8(at+i,str.charCodeAt(i));};
+    ascii(0,"RIFF");view.setUint32(4,36+dataSize,true);ascii(8,"WAVE");ascii(12,"fmt ");view.setUint32(16,16,true);view.setUint16(20,1,true);
+    view.setUint16(22,channels,true);view.setUint32(24,rate,true);view.setUint32(28,rate*channels*2,true);view.setUint16(32,channels*2,true);view.setUint16(34,16,true);
+    ascii(36,"data");view.setUint32(40,dataSize,true);
+    const streams=Array.from({length:channels},(_,ch)=>audioBuffer.getChannelData(ch));
+    let index=44;
+    for(let frame=0;frame<frames;frame++)for(let ch=0;ch<channels;ch++){
+      const sample=Math.max(-1,Math.min(1,streams[ch][offset+frame]||0));view.setInt16(index,Math.round(sample<0?sample*32768:sample*32767),true);index+=2;
+    }
+    return {blob:new Blob([bytes],{type:"audio/wav"}),duration:frames/rate,start:offset/rate,bytes};
+  }
+  async function cropPreview(file,start){
+    const length=await sourceDuration(file);
+    const AudioContextCtor=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContextCtor)throw Error("Recorte de áudio indisponível neste navegador. Importe um trecho pronto de até 5 segundos.");
+    let context;
+    try{try{context=new AudioContextCtor({sampleRate:22050})}catch(_){context=new AudioContextCtor();}
+      if(context.sampleRate>32000&&length>300)throw Error("Arquivo longo.");
+      const buffer=await context.decodeAudioData(await file.arrayBuffer());
+      const sliced=encodeSlice(buffer,start);
+      return {blob:sliced.blob,duration:sliced.duration,start:sliced.start,name:String(file.name||"previa").replace(/\.[^.]+$/,"")+"-5s.wav"};
+    }catch(error){throw Error("Não foi possível recortar o arquivo. Tente MP3, M4A ou WAV, ou importe um trecho pronto de até 5 segundos.");}
+    finally{if(context&&context.state!=="closed")await context.close().catch(()=>{});}
   }
   async function validateCover(file){
     if(!file?.size||file.size>MAX_COVER||!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Escolha JPG, PNG ou WebP de até 2 MB.");
@@ -324,11 +383,11 @@
     if(!knownKeys)knownKeys=request("getAllKeys").then(values=>new Set(values)).catch(error=>{knownKeys=null;throw error});
     return (await knownKeys).has(key(id,"preview"));
   }
-  const api={findCover,findArtwork,artworkCaption,serviceLink,hasPreview,hydrateCover,validateAudio,validateCover,download,
+  const api={findCover,findArtwork,artworkCaption,serviceLink,hasPreview,hydrateCover,validateAudio,sourceDuration,cropPreview,encodeSlice,validateCover,download,
     getPreview:id=>get(id,"preview"),putPreview:(id,blob,meta)=>put(id,"preview",blob,meta),deletePreview:id=>remove(id,"preview"),
     getCover:id=>get(id,"cover"),putCover:(id,blob,meta)=>put(id,"cover",blob,meta),deleteCover:id=>remove(id,"cover"),
     getAll:()=>request("getAll"),restore:(record,blob)=>put(record.songId,record.kind,blob,record),deleteSong:async id=>{await remove(id,"preview");await remove(id,"cover");}
   };
-  if(typeof module!=="undefined"&&module.exports)module.exports={findCover,findArtwork,artworkCaption,serviceLink,normalize};
+  if(typeof module!=="undefined"&&module.exports)module.exports={findCover,findArtwork,artworkCaption,serviceLink,normalize,encodeSlice};
   if(typeof window!=="undefined")window.CifraRepertoireMedia=api;
 })();

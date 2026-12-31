@@ -21,3 +21,10 @@ test("Decorative hero failure does not block application install",async()=>{
  assert.equal(f.entries.has("./styles/v6-shell.css"),true);
  assert.equal((await f.navigate()).status,200);
 });
+
+
+test("Live catalogue requests bypass the app-shell cache",()=>{
+ const f=setup();let intercepted=false;
+ f.events.fetch({request:{method:"GET",mode:"cors",url:origin+"/api/catalog/search?q=fixture"},respondWith:()=>intercepted=true});
+ assert.equal(intercepted,false);assert.equal(f.requests.length,0);
+});

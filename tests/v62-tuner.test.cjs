@@ -193,3 +193,56 @@ test("V6.2 filtragem da rota direta em amostras reais de nylon CC0", {skip:!ffmp
     assert.ok(Math.abs(errors[3])<(index===3?9:5),`Corda ${6-index}, erro mediano ${errors[3]}c`);
   }
 });
+
+test("V6.4 UI: seis alvos em Manual, correções e confirmação separada da leitura atual",async()=>{
+  const app=mountTuner();
+  await app.open();
+  const strings=[["E2",82.4069],["A2",110],["D3",146.8324],["G3",195.9977],["B3",246.9417],["E4",329.6276]];
+  for(let i=0;i<strings.length;i++){
+    const [note,target]=strings[i];
+    app.setTone(null,0); app.ticks(5);
+    app.buttons[i].click();
+    assert.equal(app.get("tuner-target-note").textContent,note);
+    assert.equal(app.get("tuner-target-frequency").textContent,target.toFixed(1)+" Hz");
+    assert.notEqual(app.verdict(),"tuned");
+    for(const [offset,kind] of [[-23,"flat"],[23,"sharp"],[0,"tuned"]]){
+      const measured=target*2**(offset/1200);
+      app.setTone(measured,.0011);app.ticks(20);
+      assert.equal(app.verdict(),kind,`Corda ${6-i}, ${offset}c`);
+      const actualHz=parseFloat(app.actual());
+      assert.ok(Math.abs(1200*Math.log2(actualHz/measured))<3);
+      assert.ok(Math.abs(parseFloat(app.get("tuner-cents").textContent)-offset)<3);
+      if(offset!==0){
+        assert.match(app.get("tuner-direction").textContent,offset<0?/Suba.*c/:/Baixe.*c/);
+        assert.equal(app.buttons[i].classList.contains("was-tuned"),false);
+      }else assert.equal(app.buttons[i].classList.contains("was-tuned"),true);
+    }
+  }
+  assert.match(app.get("tuner-progress").textContent,/Todas as 6/);
+  app.setTone(null,0);app.ticks(40);
+  assert.equal(app.state(),"waiting");
+  assert.notEqual(app.verdict(),"tuned");
+  assert.match(app.get("tuner-progress").textContent,/Todas as 6/);
+  app.stop();
+});
+
+test("V6.4 UI: modo Auto identifica as seis cordas, não mantém verde na troca e revisa desafinação",async()=>{
+  const app=mountTuner({manual:false});
+  await app.open();
+  const strings=[["E2",82.4069],["A2",110],["D3",146.8324],["G3",195.9977],["B3",246.9417],["E4",329.6276]];
+  for(let i=0;i<strings.length;i++){
+    const [note,target]=strings[i];
+    app.setTone(target,.0021); app.ticks(1);
+    assert.notEqual(app.verdict(),"tuned","A leitura velha não pode confirmar uma nova corda.");
+    app.ticks(20);
+    assert.equal(app.get("tuner-target-note").textContent,note);
+    assert.equal(app.verdict(),"tuned");
+    assert.equal(app.buttons[i].classList.contains("was-tuned"),true);
+  }
+  app.setTone(329.6276*2**(27/1200),.0021);app.ticks(20);
+  assert.equal(app.verdict(),"sharp");assert.equal(app.buttons[5].classList.contains("was-tuned"),false);
+  // Mute clears current indication without deleting previous confirmed strings.
+  app.setMuted(true);assert.equal(app.state(),"muted");assert.notEqual(app.verdict(),"tuned");
+  assert.equal(app.buttons[0].classList.contains("was-tuned"),true);
+  app.stop();
+});

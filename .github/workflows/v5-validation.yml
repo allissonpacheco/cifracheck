@@ -20,6 +20,7 @@ jobs:
       - name: Static and unit tests
         run: |
           for f in public/js/*.js public/service-worker.js; do node --check "$f"; done
+          if [ -f catalog-worker.js ]; then node --check catalog-worker.js; fi
           node --test tests/*.cjs
       - name: Install browser test dependency
         run: |
@@ -27,6 +28,8 @@ jobs:
           npx playwright install --with-deps chromium webkit
       - name: UI and offline smoke test using synthetic repertoire
         run: node tests/v5-browser.js
+      - name: Catalog, local audio crop and offline smoke test
+        run: node tests/v64-catalog-browser.js
       - name: WebKit tuner smoke test with synthetic microphone
         run: node tests/v62-webkit.js
       - name: Browser screenshots

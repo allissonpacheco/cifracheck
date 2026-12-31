@@ -38,15 +38,18 @@
   let guideStartPending = false;
   let guideRequestGeneration = 0;
   let formShift = 0;
+  let formCatalogSelection=null,catalogController=null;
   let guidePlaybackToken = 0;
-  let currentLocalPreview = null, currentLocalPreviewSong = "", localPreviewUrl = "", localPreviewGeneration = 0;
+  let currentLocalPreview = null, currentLocalPreviewSong = "", localPreviewUrl = "", localPreviewGeneration = 0,localPreviewTimer=0;
   const media = () => window.CifraRepertoireMedia;
   function stopLocalPreview() {
     localPreviewGeneration++;
+    if(localPreviewTimer){clearInterval(localPreviewTimer);localPreviewTimer=0;}
     if(currentLocalPreview){currentLocalPreview.pause();currentLocalPreview.removeAttribute("src");currentLocalPreview.load();}
     if(localPreviewUrl)URL.revokeObjectURL(localPreviewUrl);
     currentLocalPreview=null;currentLocalPreviewSong="";localPreviewUrl="";
     document.querySelectorAll("[data-preview-progress]").forEach(bar=>bar.value=0);
+    document.querySelectorAll("[data-preview-play]").forEach(button=>button.textContent="▶ Ouvir prévia salva");
     updateLibraryPreviewButtons();
   }
   async function toggleLocalPreview(song,record){
@@ -62,7 +65,15 @@
     const player=new Audio(localPreviewUrl);
     currentLocalPreview=player;currentLocalPreviewSong=songId;
     player.addEventListener("ended",()=>{if(generation===localPreviewGeneration)stopLocalPreview()},{once:true});
-    player.addEventListener("timeupdate",()=>{if(generation!==localPreviewGeneration)return;document.querySelectorAll("[data-preview-progress]").forEach(bar=>{if(bar.dataset.previewProgress===songId)bar.value=player.duration>0?player.currentTime/player.duration:0})});
+    const updateProgress=()=>{
+      if(generation!==localPreviewGeneration)return;
+      // Existing files are retained intact; recognition playback is limited
+      // to five seconds even for a legacy thirty-second saved excerpt.
+      const duration=Math.min(5,Number.isFinite(player.duration)&&player.duration>0?player.duration:5);
+      if(player.currentTime>=duration-.015){stopLocalPreview();return;}
+      document.querySelectorAll("[data-preview-progress]").forEach(bar=>{if(bar.dataset.previewProgress===songId)bar.value=duration>0?player.currentTime/duration:0});
+    };
+    player.addEventListener("timeupdate",updateProgress);localPreviewTimer=setInterval(updateProgress,55);
     try{await player.play();if(generation===localPreviewGeneration)updateLibraryPreviewButtons();}
     catch(error){if(generation===localPreviewGeneration){stopLocalPreview();throw error;}}
   }
@@ -311,6 +322,7 @@
   }
 
   function managerView(name) {
+    if(name!=="song-form")catalogController?.cancel();
     stopLocalPreview();
     if (name !== "tuner" && window.GuitarTuner) window.GuitarTuner.stop();
     window.CifraAudioPreview?.stop?.();
@@ -486,7 +498,7 @@
     const label = document.getElementById("home-progress-label");
     if (title) title.textContent = lastSong ? lastSong.title : "Seu repertório espera";
     if (meta) meta.textContent = lastSong
-      ? [lastSong.artist, lastSong.keyOverride || lastSong.origKey || "Tom original", Number(lastSong.manualCapo) ? "Capo " + lastSong.manualCapo : ""].filter(Boolean).join(" · ")
+      ? [lastSong.artist, lastSong.keyOverride || lastSong.origKey || (lastSong.catalog?"Tom não informado":"Tom original"), Number(lastSong.manualCapo) ? "Capo " + lastSong.manualCapo : ""].filter(Boolean).join(" · ")
       : "Escolha uma música para começar.";
     const total = last && Number(last.total) > 0 ? Number(last.total) : state.songs.length;
     const position = last && Number(last.position) > 0 ? Number(last.position) : (lastSong ? state.songs.findIndex(song => song.id === lastSong.id) + 1 : 0);
@@ -551,9 +563,10 @@
       return;
     }
     list.innerHTML = results.map(song => {
-      const badge = song.practice && song.practice.status === "mastered" ? "Dominada" : song.practice && song.practice.status === "learning" ? "Treinando" : song.id === "24B" ? "Modulação"
+      const pendingCatalog=Boolean(song.catalog)&&!String(getMasterSong(song)?.rawText||"").trim();
+      const badge = pendingCatalog?"Sem cifra":song.practice && song.practice.status === "mastered" ? "Dominada" : song.practice && song.practice.status === "learning" ? "Treinando" : song.id === "24B" ? "Modulação"
         : !String(getMasterSong(song)?.rawText || "").trim() ? "Rascunho" : "";
-      const key = song.keyOverride || song.origKey || "Tom automático";
+      const key = song.keyOverride || song.origKey || (pendingCatalog?"Tom não informado":"Tom automático");
       const playlistChoices = playlists.map(playlist =>
         '<label class="manager-playlist-check"><input type="checkbox" data-playlist-toggle="' + escapeHtml(song.id) +
         '" data-playlist-id="' + escapeHtml(playlist.id) + '" ' + (playlist.songIds.includes(song.id) ? "checked" : "") +
@@ -564,7 +577,7 @@
         '<button type="button" class="manager-song-open" data-open-song="' + escapeHtml(song.id) + '">' +
         '<span class="v6-song-cover" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M9 18V6l12-3v12M9 18c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2zm12-3c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2z"/></svg></span>' +
         '<span class="manager-song-meta"><strong>' + escapeHtml(song.title) + "</strong><small>" +
-        escapeHtml(song.artist || "Artista não informado") + " · " + escapeHtml(key) + (song.bpm ? " · " + escapeHtml(song.bpm) + " BPM" : "") + "</small></span>" +
+        escapeHtml(song.artist || "Artista não informado") + " · " + escapeHtml(key) + (song.bpm&&!pendingCatalog ? " · " + escapeHtml(song.bpm) + (song.catalog?" BPM estudo":" BPM") : "") + "</small></span>" +
         (badge ? '<span class="manager-song-tag manager-song-tag-exception">' + escapeHtml(badge) + "</span>" : "") +
         "</button>" +
         '<div class="manager-song-actions">' +
@@ -696,6 +709,8 @@
   function beginSongForm(song) {
     const form = document.getElementById("manager-song-form");
     const target = song && song.duplicateOf ? getMasterSong(song) : song;
+    formCatalogSelection=window.CifraCatalog?.selectedMetadata(target?.catalog)||null;
+    catalogController?.reset(target);
     form.reset();
     document.getElementById("manager-editing-id").value = target ? target.id : "";
     document.getElementById("manager-form-title").textContent = target ? "Editar música" : "Nova música";
@@ -730,19 +745,22 @@
     const key = document.getElementById("manager-song-key").value.trim();
     const spotifyInput = document.getElementById("manager-song-spotify").value.trim();
     const spotifyUrl = spotifyInput || spotifySearch({ title, artist });
+    const catalog=window.CifraCatalog?.selectedMetadata(formCatalogSelection);
+    const selectedCatalog=catalog&&window.CifraCatalog.normalize(catalog.title)===window.CifraCatalog.normalize(title)&&window.CifraCatalog.normalize(catalog.artist)===window.CifraCatalog.normalize(artist)?catalog:null;
     return {
       ...(existing || {}),
       id: existing ? existing.id : personalSongId(),
       track: existing ? existing.track : Math.max(0, ...state.songs.map(song => Number(song.track) || 0)) + 1,
       title,
       artist,
-      album: existing ? existing.album || "Repertório pessoal" : "Repertório pessoal",
-      duration: existing ? existing.duration || "" : "",
+      album: selectedCatalog?.album || (existing ? existing.album || "Repertório pessoal" : "Repertório pessoal"),
+      duration: selectedCatalog?.duration ? window.CifraCatalog.formatDuration(selectedCatalog.duration) : (existing ? existing.duration || "" : ""),
+      catalog: selectedCatalog || undefined,
       refArtist: (existing && existing.artist === artist && existing.refArtist) || artist || "",
       cifraUrl: existing ? existing.cifraUrl || "" : "",
       spotifyUrl,
       tag: document.getElementById("manager-song-tag").value.trim(),
-      origKey: key || (existing && existing.origKey) || "C",
+      origKey: key || (existing && existing.origKey) || (selectedCatalog?"":"C"),
       keyOverride: key || "",
       rhythm: RHYTHMS[document.getElementById("manager-song-rhythm")?.value] ? document.getElementById("manager-song-rhythm").value
         : (existing && RHYTHMS[existing.rhythm] ? existing.rhythm : "B1"),
@@ -775,7 +793,7 @@
     root.innerHTML = '<div class="paper-frame">' + buildSongCardHtml(song, song, processed, 9.3, false) + "</div>";
   }
 
-  function parseRawImport(rawText) {
+  function parseRawImport(rawText,expected=null) {
     const expanded = String(rawText || "").replace(/[\u200B\u200C\u200D\uFEFF\u2060]/g, "")
       .replace(/\u00a0/g, " ").replace(/\r\n?/g, "\n")
       .split("\n").map(line => line.replace(/\t/g, "    "));
@@ -804,13 +822,21 @@
     const headerCandidates = (firstSection < 0 ? lines : lines.slice(0, firstSection))
       .map(line => line.trim())
       .filter(line => line && !isChordLine(line) && !metadata.test(line) && !menuOrPromo.test(line));
-    if (!title && headerCandidates.length) title = headerCandidates[0].replace(/^\[|\]$/g, "");
-    const artistCandidateIndex = titleMatch ? 0 : 1;
-    if (!artist && headerCandidates[artistCandidateIndex]) artist = headerCandidates[artistCandidateIndex];
     const inferredHeader = new Set();
-    let inferredIndex = 0;
-    if (!titleMatch && headerCandidates[inferredIndex]) inferredHeader.add(headerCandidates[inferredIndex++]);
-    if (!artistMatch && headerCandidates[inferredIndex]) inferredHeader.add(headerCandidates[inferredIndex]);
+    if(expected&&window.CifraCatalog){
+      // In a selected recording do not mistake the first lines of lyrics for
+      // metadata; strip only exact known title/artist from the header.
+      const names=[expected.title,expected.artist].filter(Boolean).map(window.CifraCatalog.normalize);
+      for(const candidate of headerCandidates.slice(0,2))if(names.includes(window.CifraCatalog.normalize(candidate)))inferredHeader.add(candidate);
+      title=expected.title;artist=expected.artist;
+    }else{
+      if (!title && headerCandidates.length) title = headerCandidates[0].replace(/^\[|\]$/g, "");
+      const artistCandidateIndex = titleMatch ? 0 : 1;
+      if (!artist && headerCandidates[artistCandidateIndex]) artist = headerCandidates[artistCandidateIndex];
+      let inferredIndex = 0;
+      if (!titleMatch && headerCandidates[inferredIndex]) inferredHeader.add(headerCandidates[inferredIndex++]);
+      if (!artistMatch && headerCandidates[inferredIndex]) inferredHeader.add(headerCandidates[inferredIndex]);
+    }
     if (inferredHeader.size) {
       lines = lines.filter((line, index) => {
         if (firstSection >= 0 && index >= firstSection) return true;
@@ -867,7 +893,7 @@
       document.getElementById("manager-import-raw").focus();
       return;
     }
-    const parsed = parseRawImport(raw);
+    const parsed = parseRawImport(raw,formCatalogSelection);
     if (!parsed.clean) {
       toast("Não encontrei cifra aproveitável no texto colado.");
       return;
@@ -892,6 +918,10 @@
     const form = document.getElementById("manager-song-form");
     if (!form.reportValidity()) return;
     const song = formSongCandidate();
+    if(!document.getElementById("manager-editing-id").value&&song.catalog){
+      const same=window.CifraCatalog?.findExisting(song.catalog,state.songs);
+      if(same){toast("Esta gravação já está no seu repertório.");beginSongForm(same);return;}
+    }
     const selectedPlaylists = new Set(selectedFormPlaylistIds());
     const index = state.songs.findIndex(item => item.id === song.id);
     if (index >= 0) state.songs[index] = song;
@@ -1603,10 +1633,38 @@
   }
 
   function updateFormButtons() {
+    catalogController=window.CifraCatalog?.attach(document.getElementById("catalog-search"),{
+      getSongs:()=>state.songs,
+      onExisting:song=>{beginSongForm(song);toast(song.rawText?"Música já salva com cifra.":"Música já está no repertório. Adicione a cifra do seu acervo.");},
+      onSelect:result=>{
+        const same=window.CifraCatalog.findExisting(result,state.songs);
+        if(same){beginSongForm(same);return;}
+        formCatalogSelection=window.CifraCatalog.selectedMetadata(result);
+        document.getElementById("manager-song-title").value=result.title;
+        document.getElementById("manager-song-artist").value=result.artist;
+        document.getElementById("manager-song-spotify").value=window.CifraCatalog.spotifyLink(result);
+        updateFormPreview();
+      },
+      onQuickSave:()=>saveSong(false)
+    });
+    const chartFile=document.getElementById("catalog-chart-file");
+    document.getElementById("catalog-chart-file-button")?.addEventListener("click",()=>chartFile?.click());
+    chartFile?.addEventListener("change",async()=>{
+      const file=chartFile.files?.[0];if(!file)return;
+      try{if(file.size>1024*1024)throw Error("Escolha uma cifra em texto de até 1 MB.");
+        if(!/\.(txt|crd)$/i.test(file.name)&&file.type!=="text/plain")throw Error("Escolha um arquivo de texto .txt ou .crd.");
+        const text=await file.text();if(!text.trim()||text.includes("\u0000"))throw Error("Arquivo de cifra vazio ou inválido.");
+        document.getElementById("manager-import-raw").value=text;applyRawImport();
+      }catch(error){toast(error.message||"Não foi possível importar a cifra.");}finally{chartFile.value="";}
+    });
     const title = document.getElementById("manager-song-title");
     const artist = document.getElementById("manager-song-artist");
     const lyrics = document.getElementById("manager-song-lyrics");
     [title, artist, lyrics].forEach(input => input.addEventListener("input", () => {
+      if(formCatalogSelection&&window.CifraCatalog&&(input===title||input===artist)){
+        const n=window.CifraCatalog.normalize;
+        if(n(formCatalogSelection.title)!==n(title.value)||n(formCatalogSelection.artist)!==n(artist.value)){formCatalogSelection=null;catalogController?.clearSelection();}
+      }
       updateFormPreview();
       if (document.getElementById("manager-import-panel").dataset.importApplied === "true") updateImportPreview();
     }));
@@ -1819,13 +1877,16 @@
     const originalHref=escapeHtml(safeSpotify);
     const originalLabel=/^https:\/\/open\.spotify\.com\/track\//i.test(safeSpotify)?"Abrir faixa no Spotify ↗":"Buscar música no Spotify ↗";
     const refHref=escapeHtml(media().serviceLink(song,true));
+    const catalog=window.CifraCatalog?.selectedMetadata(song.catalog);
+    const catalogLinks=catalog?'<a class="v5-action" href="'+escapeHtml(catalog.metadataUrl)+'" target="_blank" rel="noopener noreferrer">Dados da gravação (MusicBrainz) ↗</a><a class="v5-action" href="'+escapeHtml(window.CifraCatalog.chartLink(song))+'" target="_blank" rel="noopener noreferrer">Buscar cifra ↗</a>':"";
     const refButton=song.refArtist&&song.refArtist!==song.artist?'<a class="v5-action" href="'+refHref+'" target="_blank" rel="noopener noreferrer">Buscar versão de referência ↗</a>':"";
     dialog.innerHTML='<div class="v51-preview-dialog-head"><span class="v51-preview-kicker">MÍDIA DA FAIXA</span><button type="button" class="v5-action" data-preview-close aria-label="Fechar">×</button></div>'+
       '<div class="v61-media-song"><div class="v6-song-cover v61-dialog-cover" aria-hidden="true"><svg viewBox="0 0 24 24" class="ui-icon"><path d="M9 18V6l12-3v12M9 18c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2zm12-3c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2z"/></svg></div><div><h2>'+escapeHtml(song.title)+'</h2><small>'+escapeHtml(song.artist||"Artista não informado")+'</small></div></div>'+
-      '<section class="v61-media-section"><strong>Prévia da música</strong><p>'+(record?'Trecho de áudio salvo neste aparelho. Não é o guia gravado nem a batida de treino.':'Nenhum trecho da faixa foi salvo. Adicione um áudio do seu acervo para ouvir aqui, inclusive offline.')+'</p>'+
+      '<section class="v61-media-section"><strong>Prévia da música</strong><p>'+(record?'Prévia real de até 5 segundos do áudio salvo neste aparelho. Não é o guia gravado nem a batida de treino.':'Nenhum trecho da faixa foi salvo. Escolha um áudio do seu acervo e recorte até 5 segundos para reconhecer a música, inclusive offline.')+'</p>'+
       (record?'<button type="button" class="v5-action primary" data-preview-play>▶ Ouvir prévia salva</button><progress class="v61-preview-progress" data-preview-progress="'+escapeHtml(song.id)+'" max="1" value="0"></progress><div class="v61-media-actions"><button type="button" class="v5-action" data-preview-download>Baixar arquivo</button><button type="button" class="v5-action" data-preview-delete>Remover prévia</button></div>':"")+
-      '<button type="button" class="v5-action '+(!record?'primary':'')+'" data-preview-import>'+(record?"Trocar o trecho salvo":"Importar trecho de áudio")+' · até 30 s</button>'+
-      '<a class="v5-action v61-original-link" href="'+originalHref+'" target="_blank" rel="noopener noreferrer">'+originalLabel+'</a>'+refButton+'</section>'+
+      '<button type="button" class="v5-action '+(!record?'primary':'')+'" data-preview-import>'+(record?"Trocar o trecho salvo":"Importar áudio e escolher 5 s")+'</button>'+
+      '<div class="catalog-crop" data-preview-crop hidden><p data-preview-crop-name></p><label>Escolha o início dos 5 segundos<input type="range" min="0" max="0" value="0" step="0.1" data-preview-start aria-label="Início da prévia em segundos"></label><output class="catalog-crop-output" data-preview-crop-output>0:00 – 0:05</output><button type="button" class="v5-action" data-preview-audition>▶ Ouvir estes 5 segundos</button><button type="button" class="v5-action primary" data-preview-save-crop>Salvar prévia de 5 s</button></div>'+
+      '<a class="v5-action v61-original-link" href="'+originalHref+'" target="_blank" rel="noopener noreferrer">'+originalLabel+'</a>'+refButton+catalogLinks+'</section>'+
       '<section class="v61-media-section"><strong>Capa da faixa</strong><p class="v61-cover-source">'+artworkAttribution+'</p><button type="button" class="v5-action" data-cover-import>Escolher capa</button><div class="v61-media-actions"><button type="button" class="v5-action" data-cover-download hidden>Baixar capa</button><button type="button" class="v5-action" data-cover-delete hidden>Remover capa local</button></div></section>'+
       '<section class="v61-media-section v61-practice-separate"><strong>Treino e guia</strong><p>Separados da prévia da música.</p><button type="button" class="v5-action" data-preview-record>Abrir guia de gravação</button><button type="button" class="v5-action" data-preview-harmony>Treinar harmonia e batida</button></section>'+
       '<p class="v61-media-local-note">Prévia e capa importadas ficam neste aparelho e entram no backup JSON manual; não são enviadas ao Supabase.</p><p role="status" class="v51-preview-status"></p>'+
@@ -1853,17 +1914,70 @@
       };
     }
     const input=dialog.querySelector("[data-preview-audio-input]");dialog.querySelector("[data-preview-import]").onclick=()=>input.click();
+    let sourceFile=null,sourceLength=0,audition=null,auditionUrl="",auditionTimer=0;
+    const crop=dialog.querySelector("[data-preview-crop]"),start=dialog.querySelector("[data-preview-start]"),cropOutput=dialog.querySelector("[data-preview-crop-output]"),auditionButton=dialog.querySelector("[data-preview-audition]"),cropSave=dialog.querySelector("[data-preview-save-crop]");
+    const timeLabel=seconds=>Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0")+","+Math.floor((seconds%1)*10);
+    function stopAudition(dispose=false){
+      if(auditionTimer){clearInterval(auditionTimer);auditionTimer=0;}
+      if(audition)audition.pause();auditionButton.textContent="▶ Ouvir estes 5 segundos";
+      if(dispose){if(audition){audition.removeAttribute("src");audition.load();}if(auditionUrl)URL.revokeObjectURL(auditionUrl);audition=null;auditionUrl="";}
+    }
+    dialog.addEventListener("close",()=>stopAudition(true),{once:true});
+    function updateCrop(){
+      const offset=Number(start.value)||0;
+      cropOutput.textContent=timeLabel(offset)+" – "+timeLabel(Math.min(sourceLength,offset+5));
+    }
+    start.addEventListener("input",()=>{stopAudition();updateCrop();});
+    auditionButton.onclick=()=>{
+      if(!audition)return;
+      if(!audition.paused){stopAudition();return;}
+      if(audition.readyState<1){label.textContent="Carregando o áudio. Toque novamente para ouvir.";return;}
+      stopLocalPreview();stopGuidePlayback();window.CifraAudioPreview?.stop?.();window.CifraV5Tools?.stop?.();
+      window.CifraAudio?.setSessionType("playback");
+      const offset=Number(start.value)||0,end=Math.min(sourceLength,offset+5);
+      audition.currentTime=offset;
+      // play() invoked directly in the click gesture for Safari.
+      audition.play().then(()=>{
+        if(!dialog.open){stopAudition();return;}
+        auditionButton.textContent="Ⅱ Parar trecho";label.textContent="";
+        auditionTimer=setInterval(()=>{if(!audition||audition.ended||audition.currentTime>=end-.015)stopAudition()},55);
+      }).catch(()=>{label.textContent="Toque novamente para autorizar o áudio deste arquivo.";stopAudition();});
+    };
+    async function persistClip(blob,duration,name){
+      if(record&&!window.confirm("Substituir somente a prévia importada desta faixa? O guia gravado continua intacto."))return false;
+      stopAudition(true);stopLocalPreview();await media().putPreview(song.id,blob,{duration,name});
+      dialog.close();toast("Prévia de até 5 segundos salva neste aparelho.");renderLibrary();return true;
+    }
+    cropSave.onclick=async()=>{
+      if(!sourceFile)return;
+      const chosen=sourceFile,generation=input._catalogFileGeneration;
+      const importButton=dialog.querySelector("[data-preview-import]");
+      cropSave.disabled=true;auditionButton.disabled=true;start.disabled=true;importButton.disabled=true;stopAudition();
+      label.textContent="Recortando os cinco segundos do seu arquivo…";
+      try{
+        const excerpt=await media().cropPreview(chosen,Number(start.value)||0);
+        if(!dialog.open||input._catalogFileGeneration!==generation)return;
+        const saved=await persistClip(excerpt.blob,excerpt.duration,excerpt.name);
+        if(!saved)label.textContent="Prévia anterior preservada.";
+      }catch(error){label.textContent=error.message||"Não foi possível recortar este áudio.";}
+      finally{cropSave.disabled=false;auditionButton.disabled=false;start.disabled=false;importButton.disabled=false;}
+    };
     input.onchange=async()=>{
       const file=input.files[0];if(!file)return;
-      label.textContent="Validando o trecho…";
+      const generation=Symbol();input._catalogFileGeneration=generation;
+      stopAudition(true);sourceFile=null;crop.hidden=true;
+      label.textContent="Lendo o áudio do aparelho…";
       try{
-        const duration=await media().validateAudio(file);
-        if(!dialog.open)return;
-        if(record&&!window.confirm("Substituir somente a prévia importada desta faixa? O guia gravado continua intacto."))return;
-        stopLocalPreview();await media().putPreview(song.id,file,{duration,name:file.name});
-        dialog.close();toast("Prévia da faixa salva neste aparelho.");renderLibrary();
-      }catch(error){label.textContent=error.message||"Não foi possível importar o áudio.";}
-      finally{input.value="";}
+        const duration=await media().sourceDuration(file);
+        if(!dialog.open||input._catalogFileGeneration!==generation)return;
+        if(duration<=5){const saved=await persistClip(file,duration,file.name);if(!saved)label.textContent="Prévia anterior preservada.";return;}
+        sourceFile=file;sourceLength=duration;start.max=String(Math.max(0,duration-5));start.value="0";crop.hidden=false;
+        dialog.querySelector("[data-preview-crop-name]").textContent=file.name;updateCrop();
+        auditionUrl=URL.createObjectURL(file);audition=new Audio(auditionUrl);audition.preload="metadata";
+        label.textContent="Arraste para escolher o trecho de reconhecimento.";
+        crop.scrollIntoView({block:"nearest"});
+      }catch(error){label.textContent=error.message||"Não foi possível abrir o áudio.";}
+      finally{if(input._catalogFileGeneration===generation)input.value="";}
     };
     const coverInput=dialog.querySelector("[data-preview-cover-input]");dialog.querySelector("[data-cover-import]").onclick=()=>coverInput.click();
     coverInput.onchange=async()=>{const file=coverInput.files[0];if(!file)return;try{await media().validateCover(file);if(!dialog.open)return;await media().putCover(song.id,file,{name:file.name});dialog.close();refreshLocalCover(song);toast("Capa salva neste aparelho.");}catch(error){label.textContent=error.message||"Não foi possível importar a capa.";}finally{coverInput.value="";}};

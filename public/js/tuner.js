@@ -125,6 +125,90 @@ function mpmFrequency(data, sampleRate, peakThreshold = .9, minimumClarity = .78
   return { frequency, confidence: selected.confidence, tau: rate / frequency };
 }
 
+// A very quiet nylon note can coexist with 50/60 Hz electrical or room hum.
+// Their shared mathematical period can look like a much lower "note" (for
+// example G3 plus 60 Hz around 65 Hz). Estimate only coherent mains components
+// by weighted least squares. Never use this in chromatic mode, or remove a
+// frequency within the supported detuning range of any string.
+function tunerRemoveMains(frame, rate, out, minimumTargetHz) {
+  if (!(minimumTargetHz > 0) || out.length !== frame.length) return false;
+  const lowerLimit = minimumTargetHz * 2 ** (-280 / 1200);
+  const humFrequencies = [50,60].filter(hz=>lowerLimit > hz + 7);
+  if (!humFrequencies.length) return false;
+  const n = frame.length;
+  const basis = humFrequencies.flatMap(()=>[new Float64Array(n),new Float64Array(n)]);
+  for(let j=0;j<humFrequencies.length;j++) {
+    const omega=2*Math.PI*humFrequencies[j]/rate, sn=Math.sin(omega), cs=Math.cos(omega);
+    let sin=0, cos=1;
+    for(let i=0;i<n;i++) {
+      basis[j*2][i]=sin; basis[j*2+1][i]=cos;
+      const nextCos=cos*cs-sin*sn; sin=sin*cs+cos*sn; cos=nextCos;
+    }
+  }
+  const d=basis.length, matrix=Array.from({length:d},()=>new Float64Array(d+1));
+  let energy=0;
+  for(let i=0;i<n;i++) {
+    const w=.5*(1-Math.cos(2*Math.PI*i/(n-1))), x=Number.isFinite(frame[i])?frame[i]:0;
+    energy+=w*x*x;
+    for(let j=0;j<d;j++) {
+      const z=basis[j][i]*w; matrix[j][d]+=z*x;
+      for(let k=j;k<d;k++)matrix[j][k]+=z*basis[k][i];
+    }
+  }
+  for(let j=0;j<d;j++)for(let k=j+1;k<d;k++)matrix[k][j]=matrix[j][k];
+  // Solve the small symmetric normal equations jointly because 50 and 60 Hz
+  // are close at the window length used by the detector.
+  for(let j=0;j<d;j++) {
+    const row=matrix[j], diag=row[j];
+    if(Math.abs(diag)<1e-8)return false;
+    for(let k=j;k<=d;k++)row[k]/=diag;
+    for(let k=0;k<d;k++)if(k!==j) {
+      const q=matrix[k][j];
+      for(let h=j;h<=d;h++)matrix[k][h]-=q*row[h];
+    }
+  }
+  const humPower=matrix.reduce((sum,row)=>sum+row[d]*row[d],0);
+  if(humPower < energy/n*.012)return false;
+  for(let i=0;i<n;i++) {
+    let y=Number.isFinite(frame[i])?frame[i]:0;
+    for(let j=0;j<d;j++)y-=basis[j][i]*matrix[j][d];
+    out[i]=y;
+  }
+  return true;
+}
+
+function tunerReadPitch(raw, conditioned, rate, clarity, minimumTargetHz = 0) {
+  const rawReading=mpmFrequency(raw,rate,.91,clarity);
+  let reading=rawReading?.confidence>=.90?rawReading:mpmFrequency(conditioned,rate,.91,clarity)||rawReading;
+  const lowerLimit=minimumTargetHz*2**(-280/1200);
+  // Recovery is only attempted for noisy/implausibly low frames; ordinary
+  // clear pitches keep the already tested fast path.
+  if(minimumTargetHz>0 && (!reading || reading.frequency<lowerLimit || reading.confidence<.84)) {
+    const cleaned=new Float32Array(raw.length);
+    if(tunerRemoveMains(raw,rate,cleaned,minimumTargetHz)) {
+      const restored=mpmFrequency(cleaned,rate,.91,clarity);
+      if(restored && restored.frequency>=lowerLimit &&
+         (!reading || reading.frequency<lowerLimit || restored.confidence>reading.confidence+.015)) reading=restored;
+      else if((!restored || restored.frequency<lowerLimit) && reading?.frequency<lowerLimit) reading=null;
+    }
+  }
+  return reading;
+}
+
+// Signed target error and the correction are inverse values. Do not advise
+// turning the peg once the current measured frequency is inside the selected
+// tolerance, even if the animation is still settling.
+function tunerAdjustment(rawCents, tolerance, stable = false) {
+  if (!Number.isFinite(rawCents)) return {kind:"idle", correction:null, label:"Toque uma corda"};
+  if (stable && Math.abs(rawCents)<=tolerance) return {kind:"tuned", correction:0, label:"No tom · pare de ajustar"};
+  if (Math.abs(rawCents)<=tolerance) return {kind:"near", correction:0, label:"No centro · mantenha a nota"};
+  const magnitude=Math.abs(rawCents).toFixed(1).replace(".",",");
+  return rawCents<0
+    ? {kind:"flat",correction:-rawCents,label:"Suba "+magnitude+" c (+)"}
+    : {kind:"sharp",correction:-rawCents,label:"Baixe "+magnitude+" c (−)"};
+}
+
+
 // Local signal policy: only rejected, non-periodic frames may raise the noise
 // estimate. A note played immediately after enabling the mic is not calibration noise.
 function tunerNoiseFloor(floor, rms, periodic = false, calibrating = false) {
@@ -904,16 +988,23 @@ function tunerCanRetryConstraints(error) {
     }else{lastOutOfTuneIndex=null;outOfTuneFrames=0;}
     if (stable && !tunedSignaled) { tunedSignaled = true; if(newlyConfirmed||state.preset==="chromatic")tunedPulse(); }
     let tunerState, instruction;
-    const guideCents = Math.abs(rawCents) <= state.tolerance ? cents : rawCents;
-    if (Math.abs(guideCents) <= state.tolerance) { tunerState = "checking"; instruction = "Mantenha a nota"; }
-    else if (guideCents < 0) { tunerState = Math.abs(guideCents) > 35 ? "flat-strong" : "flat"; instruction = "Aperte a corda de leve"; }
-    else { tunerState = guideCents > 35 ? "sharp-strong" : "sharp"; instruction = "Afrouxe a corda de leve"; }
+    const adjustment=tunerAdjustment(rawCents,state.tolerance,stable);
+    if (adjustment.kind==="near"||adjustment.kind==="tuned") {
+      tunerState="checking"; instruction="Mantenha a nota";
+    } else if (adjustment.kind==="flat") {
+      tunerState=Math.abs(rawCents)>35?"flat-strong":"flat"; instruction="Aperte a corda de leve";
+    } else {
+      tunerState=rawCents>35?"sharp-strong":"sharp"; instruction="Afrouxe a corda de leve";
+    }
     const actual = noteForFrequency(frequency).note;
-    ui.note.textContent = actual; ui.separator.hidden = false; ui.frequency.textContent = frequency.toFixed(1) + " Hz"; ui.cents.textContent = (cents > 0 ? "+" : "") + cents.toFixed(1) + " c"; ui.instruction.textContent = stable?"Afinação confirmada (±"+state.tolerance+" cents)":tunedNow?"Segure a nota por um instante":instruction;
-    ui.direction.textContent=stable?"No tom · margem ±"+state.tolerance+" cents":tunedNow?"Mantenha a nota estável":(state.mode==="auto"&&state.preset==="chromatic"?"Cromático":"Corda "+(6-stringIndex)+"ª")+" · "+(guideCents<0?"grave demais":"aguda demais");
+    ui.note.textContent=actual; ui.separator.hidden=false; ui.frequency.textContent=frequency.toFixed(1)+" Hz";
+    ui.cents.textContent=(rawCents>0?"+":"")+rawCents.toFixed(1)+" c";
+    ui.instruction.textContent=stable?"Afinação confirmada (±"+state.tolerance+" cents)":adjustment.kind==="near"?"Segure a nota por um instante":instruction;
+    const label=state.mode==="auto"&&state.preset==="chromatic"?"Cromático":"Corda "+(6-stringIndex)+"ª";
+    ui.direction.textContent=stable?"No tom · margem ±"+state.tolerance+" cents":adjustment.kind==="near"?"Mantenha a nota estável":label+" · "+adjustment.label;
     if(stable)verdict("tuned",state.preset==="chromatic"&&state.mode==="auto"?"AFINADA!":(6-stringIndex)+"ª CORDA AFINADA!","✓");
-    else if(tunedNow)verdict("near","No centro · mantenha a nota","◎");
-    else if(guideCents<0)verdict("flat","APERTE a corda","↑");
+    else if(adjustment.kind==="near")verdict("near","No centro · mantenha a nota","◎");
+    else if(adjustment.kind==="flat")verdict("flat","APERTE a corda","↑");
     else verdict("sharp","AFROUXE a corda","↓");
     setCaptureState("signal", stable ? "Sinal recebido · corda afinada" : "Sinal recebido · nota reconhecida"); ui.meter.dataset.tunerState = stable ? "in-tune" : tunerState==="in-tune"?"checking":tunerState; if (state.mode === "manual") markSelectedString(stable); else markDetectedString(stringIndex,stable); if (stable) ui.note.setAttribute("aria-label",note.note+", afinada"); else ui.note.removeAttribute("aria-label");
     centsHistory.push({ time: now, cents }); while (centsHistory.length && now - centsHistory[0].time > 2200) centsHistory.shift();
@@ -924,7 +1015,8 @@ function tunerCanRetryConstraints(error) {
     const { rms } = tunerFrameStats(frame), settings = sensitivitySettings();
     const reject = message => {
       candidate = null; inTuneSince = 0; tunedSignaled = false; signalRms = 0;
-      if (lastConfirmedIndex !== null && now - lastConfirmedAt < 850 && ui.verdict?.dataset.kind === "tuned") return;
+      lastOutOfTuneIndex=null; outOfTuneFrames=0;
+      if (lastConfirmedIndex !== null && now - lastConfirmedAt < 320 && ui.verdict?.dataset.kind === "tuned") return;
       if (now - lastPitchAt > 200 && ui.note.textContent !== "--") resetReading(message);
       if (ui.note.textContent === "--") {
         ui.direction.textContent = message || (state.mode === "manual" && state.selected !== null ? manualTargetHint() : "Toque uma corda solta; abafe as outras");
@@ -941,9 +1033,9 @@ function tunerCanRetryConstraints(error) {
       return;
     }
     // Clean unfiltered signals avoid the startup transient of a frame-local
-    // filter. If the raw signal is noisy, fall back to the conditioned slice.
-    const rawReading = mpmFrequency(rawFrame, audioContext.sampleRate, .91, settings.clarity);
-    const reading = rawReading?.confidence >= .90 ? rawReading : mpmFrequency(frame, audioContext.sampleRate, .91, settings.clarity) || rawReading;
+    // filter. Recover a contaminated weak note without inventing an octave.
+    const minimumTargetHz=state.preset==="chromatic"?0:Math.min(...PRESETS[state.preset].midi.map(frequencyForMidi));
+    const reading=tunerReadPitch(rawFrame,frame,audioContext.sampleRate,settings.clarity,minimumTargetHz);
     if (!reading || reading.frequency < 43 || reading.frequency > 1100) {
       noiseFloor = tunerNoiseFloor(noiseFloor, rms, false, calibrating);
       setCaptureState("weak");
@@ -966,9 +1058,15 @@ function tunerCanRetryConstraints(error) {
 
     const next = tunerTrackCandidate(candidate, reading.frequency, target, now, settings.frames, settings.dwell);
     if (!next.ready) {
-      if (next.frames === 1) { inTuneSince = 0; tunedSignaled = false; lastOutOfTuneIndex = null; outOfTuneFrames = 0; }
-      candidate = next;
-      if (ui.note.textContent === "--") setCaptureState("weak", "Entrada ativa · identificando nota");
+      if (next.frames === 1) {
+        inTuneSince=0; tunedSignaled=false; lastOutOfTuneIndex=null; outOfTuneFrames=0;
+        // Do not keep a green verdict for the previous string while a new
+        // credible pitch is being identified. Historical checks stay marked.
+        if (ui.note.textContent!=="--" && reading.confidence>=.90)
+          resetReading("Identificando a nova nota");
+      }
+      candidate=next;
+      if(ui.note.textContent==="--")setCaptureState("weak","Entrada ativa · identificando nota");
       return;
     }
     candidate = next; lastPitchAt = now; signalRms = rms; smoothedFrequency = reading.frequency; captureHadHealthySignal = true;

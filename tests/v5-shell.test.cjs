@@ -24,7 +24,7 @@ test('V6: design modular e arte local carregados no shell',()=>{
  for(const file of files){assert(html.includes(file),file);assert(sw.includes(file),file);}
  const order=files.slice(0,3).map(file=>html.indexOf(file));
  assert(order[0]<order[1]&&order[1]<order[2]);
- assert(sw.includes('cifracheck-shell-v23'));assert(sw.includes('cifracheck-shell-v22'));
+ assert(sw.includes('cifracheck-shell-v24'));assert(sw.includes('cifracheck-shell-v23')); 
 });
 
 test('V6.1: shared rhythm and local media modules load before dependent UI',()=>{
@@ -49,4 +49,11 @@ test('V6.3: anime artwork and glass styles belong to offline shell',()=>{
  for(const style of ['styles/v63-glass.css','styles/v63-tuner.css']){assert(html.includes(style));assert(sw.includes(style));assert(fs.existsSync(path.join(root,style)));}
  assert(fs.statSync(path.join(root,'tuner-kirei.webp')).size<160*1024);
  assert(sw.includes('"./tuner-kirei.webp"'));
+});
+
+
+test("V6.4: catálogo e interface disponíveis offline, API fora do cache de shell",()=>{
+ const html=fs.readFileSync(path.join(root,"index.html"),"utf8"),app=fs.readFileSync(path.join(root,"js/app.js"),"utf8"),sw=fs.readFileSync(path.join(root,"service-worker.js"),"utf8");
+ assert(html.includes("styles/v64-catalog.css"));assert(app.indexOf("js/catalog.js")>=0&&app.indexOf("js/catalog.js")<app.indexOf("js/legacy-manager.js"));
+ for(const file of ["js/catalog.js","styles/v64-catalog.css"]){assert(sw.includes(file));assert(fs.existsSync(path.join(root,file)));}
 });

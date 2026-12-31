@@ -188,7 +188,7 @@ function renderEditor() {
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         ${isDup ? `<button class="btn btn-amber btn-sm" id="btn-jump-master">Ir p/ ficha principal [${song.duplicateOf}]</button>` : ""}
-        <a class="btn btn-primary btn-sm" href="${escapeHtml(song.cifraUrl)}" target="_blank" rel="noopener">Abrir no Cifra Club ↗</a>
+        <a class="btn btn-primary btn-sm" href="${escapeHtml(song.cifraUrl || window.CifraCatalog?.chartLink(song) || "https://www.cifraclub.com.br/")}" target="_blank" rel="noopener noreferrer">${song.cifraUrl ? "Abrir no Cifra Club ↗" : "Buscar cifra ↗"}</a>
       </div>
     </div>
 
@@ -297,7 +297,7 @@ function updatePreviewOnly() {
   const banner = document.getElementById("live-audit-banner");
   if (proc.empty) {
     banner.className = "audit-banner";
-    banner.innerHTML = `<strong>Aguardando cifra.</strong> Matemática estimada: <code>${escapeHtml(proc.shapedKey)} + Capo ${proc.capo} = ${escapeHtml(proc.realKey)}</code> • Batida <strong>${rInfo.code}</strong> (${rInfo.short}).`;
+    banner.innerHTML = master.catalog ? "<strong>Sem cifra.</strong> Adicione uma cifra do seu acervo para calcular tom, capo e acordes." : `<strong>Aguardando cifra.</strong> Matemática estimada: <code>${escapeHtml(proc.shapedKey)} + Capo ${proc.capo} = ${escapeHtml(proc.realKey)}</code> • Batida <strong>${rInfo.code}</strong> (${rInfo.short}).`;
   } else {
     const mathStr = `Forma <strong>${escapeHtml(proc.shapedKey)}</strong> + Capo <strong>Casa ${proc.capo}</strong> = Tom Real <strong>${escapeHtml(proc.realKey)}</strong>${proc.extraShift ? ` (ajuste manual: ${proc.extraShift > 0 ? '+' : ''}${proc.extraShift} st)` : ""}`;
     if (proc.barres.length === 0) {
@@ -320,13 +320,16 @@ function updatePreviewOnly() {
 function buildSongCardHtml(displaySong, masterSong, proc, baseFontPt = 9.3, allowTwoCol = false, compactBadges = false) {
   const rInfo = RHYTHMS[masterSong.rhythm] || RHYTHMS.B1;
   const isDup = Boolean(displaySong.duplicateOf);
-  const capoLabel = compactBadges
+  const pendingCatalog=Boolean(displaySong.catalog||masterSong.catalog)&&proc.empty;
+  const unknownCatalogKey=pendingCatalog&&!masterSong.keyOverride&&!masterSong.origKey;
+  const capoLabel = pendingCatalog ? "Capo a definir" : compactBadges
     ? `Capo ${proc.capo}`
     : proc.capo === 0 ? "Sem capo" : `Capo ${proc.capo}ª casa`;
-  const keyBadge = compactBadges
+  const keyBadge = unknownCatalogKey ? "Tom não informado" : compactBadges
     ? `Tom ${proc.realKey}${proc.capo === 0 ? "" : ` (${proc.shapedKey})`}`
     : proc.capo === 0 ? `Tom: ${proc.realKey}` : `Tom: ${proc.realKey} (forma ${proc.shapedKey})`;
-  const rhythmBadge = compactBadges ? rInfo.code : `${rInfo.code}: ${rInfo.short}`;
+  const rhythmBadge = pendingCatalog ? "Levada de estudo" : compactBadges ? rInfo.code : `${rInfo.code}: ${rInfo.short}`;
+  const bpmBadge=pendingCatalog?"BPM de estudo a definir":(displaySong.catalog||masterSong.catalog)?String(masterSong.bpm)+" bpm de estudo":String(masterSong.bpm)+" bpm";
 
   // Cálculo automático de fonte (zero quebra de linha!)
   let fontPt = baseFontPt;
@@ -345,7 +348,7 @@ function buildSongCardHtml(displaySong, masterSong, proc, baseFontPt = 9.3, allo
 
   let bodyHtml = "";
   if (proc.empty) {
-    bodyHtml = `<div class="cif-placeholder">
+    bodyHtml = pendingCatalog ? '<div class="cif-placeholder"><strong>Sem cifra.</strong><br>Abra Editar para colar ou importar uma cifra do seu acervo. O tom, capo e as formas serão calculados localmente.</div>' : `<div class="cif-placeholder">
       <strong>Aguardando cifra colada.</strong><br/>
       1. Clique em <em>Abrir no Cifra Club</em> na aba Editor (${escapeHtml(displaySong.refArtist)}) → copie letra + acordes.<br/>
       2. Cole no editor para gerar automaticamente o alinhamento monoespaçado exato, transposição sem pestanas e diagramas SVG.
@@ -376,14 +379,15 @@ function buildSongCardHtml(displaySong, masterSong, proc, baseFontPt = 9.3, allo
           </div>
         </div>
         <div class="sheet-card-badges">
-          ${compactBadges
+          ${compactBadges&&!pendingCatalog
             ? `<button type="button" class="s-badge teal stage-chip-button" data-stage-tone-open aria-label="Ajustar tom ${escapeHtml(proc.realKey)}">${escapeHtml(keyBadge)}</button>`
             : `<span class="s-badge teal">${escapeHtml(keyBadge)}</span>`}
-          ${compactBadges
+          ${compactBadges&&!pendingCatalog
             ? `<button type="button" class="s-badge ${proc.capo > 5 ? 'amber' : ''} stage-chip-button" data-stage-tone-open aria-label="Ajustar capo ${proc.capo}">${escapeHtml(capoLabel)}</button>`
             : `<span class="s-badge ${proc.capo > 5 ? 'amber' : ''}">${escapeHtml(capoLabel)}</span>`}
           <span class="s-badge rust">${rhythmBadge}</span>
-          <span class="s-badge">${masterSong.bpm} bpm</span>
+          <span class="s-badge">${escapeHtml(bpmBadge)}</span>
+          ${pendingCatalog?'<span class="s-badge amber">Sem cifra</span>':""}
           ${(!proc.empty && proc.barres.length > 0) ? `<span class="s-badge amber"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3z"/><path d="M12 9v5m0 3h.01"/></svg> Pestana</span>` : ""}
         </div>
       </div>
@@ -900,7 +904,8 @@ function v3Move(delta) {
   const from = Math.max(0, seq.findIndex(song => song.id === state.selectedId));
   const next = Math.max(0, Math.min(seq.length - 1, from + delta));
   if (next === from) return;
-  v3PreviousCapo = processStageSong(getMasterSong(seq[from])).capo;
+  const previousSong=getMasterSong(seq[from]),previousProc=processStageSong(previousSong);
+  v3PreviousCapo=previousSong.catalog&&previousProc.empty?null:previousProc.capo;
   v3Index = next;
   state.selectedId = seq[next].id;
   saveState();
@@ -910,10 +915,11 @@ function v3Move(delta) {
 }
 
 function v3CapoRadar(displaySong, proc, index) {
+  if(getMasterSong(displaySong)?.catalog&&proc.empty)return '<span class="stage-radar warn">Sem cifra · capo a definir</span>';
   const seq = v3Sequence();
-  const previousCapo = v3StageMode === "marathon" && index > 0
-    ? processStageSong(getMasterSong(seq[index - 1])).capo
-    : v3StageMode === "single" ? v3PreviousCapo : null;
+  const before=v3StageMode === "marathon" && index > 0?getMasterSong(seq[index-1]):null;
+  const beforeProc=before?processStageSong(before):null;
+  const previousCapo=beforeProc?(before.catalog&&beforeProc.empty?null:beforeProc.capo):v3StageMode==="single"?v3PreviousCapo:null;
   const target = proc.capo ? 'Capo na ' + proc.capo + 'ª casa' : 'Sem capo';
   const checkIcon = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
   const warnIcon = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3z"/><path d="M12 9v5m0 3h.01"/></svg>';
@@ -963,10 +969,11 @@ function renderV3Stage() {
     html += '</article>';
     if (v3Index < seq.length - 1) {
       const next = seq[v3Index + 1];
-      const nextProc = processStageSong(getMasterSong(next));
+      const nextMaster=getMasterSong(next),nextProc = processStageSong(nextMaster);
+      const nextPending=nextMaster.catalog&&nextProc.empty;
       html += '<div class="stage-end"><strong>Próxima → [' + next.id + '] ' + escapeHtml(next.title) + '</strong><br>' +
-        escapeHtml(next.artist) + ' • ' + escapeHtml(next.rhythm) + ' • ' + escapeHtml(nextProc.realKey) +
-        ' • ' + (nextProc.capo ? '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3z"/><path d="M12 9v5m0 3h.01"/></svg> Pôr Capo na ' + nextProc.capo + 'ª casa' : '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> Sem Capo') +
+        escapeHtml(next.artist) + ' • ' + (nextPending?'Sem cifra':escapeHtml(next.rhythm) + ' • ' + escapeHtml(nextProc.realKey)) +
+        ' • ' + (nextPending?'Capo a definir':nextProc.capo ? '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3z"/><path d="M12 9v5m0 3h.01"/></svg> Pôr Capo na ' + nextProc.capo + 'ª casa' : '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> Sem Capo') +
         '<br><button class="btn play-next" id="stage-next-inline">Tocar Próxima <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div>';
     }
   }
@@ -998,7 +1005,7 @@ function updateV3Mini() {
     wakeDot.setAttribute("aria-label", held ? "Tela mantida acesa" : "Tela não está bloqueada");
     wakeDot.title = held ? "Tela mantida acesa · tocar para detalhes" : "Tela não está bloqueada · tocar para detalhes";
   }
-  if (mini) mini.innerHTML = '<strong>[' + s.id + '] ' + escapeHtml(s.title) + '</strong> &nbsp; ' + escapeHtml(s.rhythm) + ' • ' + (proc.capo ? 'Capo ' + proc.capo : 'Sem Capo') + ' &nbsp; ' + (v3Index + 1) + '/' + seq.length;
+  if (mini) mini.innerHTML = '<strong>[' + s.id + '] ' + escapeHtml(s.title) + '</strong> &nbsp; ' + escapeHtml(s.rhythm) + ' • ' + (getMasterSong(s)?.catalog&&proc.empty?'Sem cifra':proc.capo ? 'Capo ' + proc.capo : 'Sem Capo') + ' &nbsp; ' + (v3Index + 1) + '/' + seq.length;
 }
 
 async function requestV3WakeLock() {

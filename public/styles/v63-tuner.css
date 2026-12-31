@@ -418,7 +418,18 @@
   }
   #manager-tuner-view .tuner-instrument-area::after {content:none}
   #manager-tuner-view .tuner-instrument-glow {inset:0;background:radial-gradient(ellipse at 45% 39%,#d9a9e733 0%,transparent 66%);}
-  #manager-tuner-view .tuner-headstock {filter:drop-shadow(0 12px 12px #030717bb) drop-shadow(0 0 9px #f1c1e52d)!important}
+  /* The illustrated fretboard extends beneath the interactive headstock and
+     dissolves optically instead of ending in a visible horizontal seam.
+     390/300 = 1.3: increase the SVG's rendering box by exactly the same factor
+     as its viewBox; peg centers, string hit areas and JS scaling stay aligned.
+     The area itself retains its tested size, keeping the controls visible
+     and allowing a smooth continuation into the scene on narrow screens. */
+  #manager-tuner-view .tuner-headstock {
+    height:130%;
+    max-height:none;
+    overflow:visible;
+    filter:drop-shadow(0 12px 12px #030717bb) drop-shadow(0 0 9px #f1c1e52d)!important;
+  }
   body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-string-option>.tuner-string-button,
   #manager-tuner-view .tuner-string-option>.tuner-string-button {
     background:var(--kirei-glass);

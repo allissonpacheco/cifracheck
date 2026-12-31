@@ -1,8 +1,11 @@
 {
-  // Existing assets-only Worker. CI can upload a preview version from non-production branches.
+  // Static app plus a metadata-only catalog API. CI uses preview versions.
   "name": "cifracheck",
   "compatibility_date": "2026-12-30",
+  "main": "catalog-worker.js",
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/catalog/*"]
   }
 }
