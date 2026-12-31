@@ -487,7 +487,7 @@
     grid-template-columns:minmax(53px,16%) minmax(0,1fr) minmax(53px,16%);
     --tuner-button-size:54px;
     --tuner-button-height:48px;
-    height:clamp(250px,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 572px),340px);
+    height:clamp(250px,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 594px),332px);
     min-height:250px;
     max-height:none;
     gap:2px;
@@ -635,9 +635,10 @@
     /* 375 × 812 iPhone size: preserve 44px targets and width of headstock.
        Trim decorative/diagnostic height before shrinking the interactive area. */
     body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-meter-panel,
-    #manager-tuner-view .tuner-meter-panel {padding-block:7px;gap:3px}
-    #manager-tuner-view .v62-gauge {height:78px;min-height:78px}
-    #manager-tuner-view .tuner-meter-scale,#manager-tuner-view .tuner-track-core {height:34px!important;min-height:34px!important}
+    #manager-tuner-view .tuner-meter-panel {padding-block:6px;gap:2px}
+    #manager-tuner-view :is(.tuner-meter-topline,.v62-capture-pill) {min-height:22px}
+    #manager-tuner-view .v62-gauge {height:76px;min-height:76px}
+    #manager-tuner-view .tuner-meter-scale,#manager-tuner-view .tuner-track-core {height:32px!important;min-height:32px!important}
   }
   @media(max-width:360px) {
     #manager-tuner-view .tuner-screen {gap:5px}
@@ -675,7 +676,7 @@
     #manager-tuner-view .tuner-screen {
       display:grid;
       grid-template-columns:minmax(0,1.16fr) minmax(0,.9fr);
-      grid-template-areas:"header header" "meter instrument" "session instrument" "controls controls";
+      grid-template-areas:"header header" "meter instrument" "controls instrument" "session instrument";
       width:min(100%,1000px);
       gap:12px;
       align-items:start;

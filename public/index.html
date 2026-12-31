@@ -384,6 +384,15 @@
         <button type="button" class="v5-action v62-restart" id="tuner-restart-mic" hidden>Reativar microfone</button>
       </section>
 
+      <div class="tuner-controls" role="group" aria-label="Microfone e som de referência">
+        <button type="button" id="tuner-mic-toggle" class="tuner-mic-button">
+          <svg class="ui-icon tuner-mic-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4m-4 0h8"/></svg>
+          <span>Ativar microfone</span>
+          <i class="tuner-volume-meter" aria-hidden="true"><b></b><b></b><b></b><b></b></i>
+        </button>
+        <button type="button" id="tuner-reference-toggle" class="tuner-reference-button" aria-label="Tocar tom de referência" title="Ouvir a corda de referência"><span aria-hidden="true">♪</span><strong id="tuner-reference-label">Ouvir E2</strong></button>
+      </div>
+
       <div class="tuner-session">
         <div class="tuner-session-info"><span id="tuner-progress" aria-live="polite">0 de 6 cordas conferidas</span><div class="tuner-progress-dots" aria-hidden="true"><i data-tuner-progress="0"></i><i data-tuner-progress="1"></i><i data-tuner-progress="2"></i><i data-tuner-progress="3"></i><i data-tuner-progress="4"></i><i data-tuner-progress="5"></i></div></div>
         <button type="button" id="tuner-next-string" aria-label="Selecionar próxima corda a conferir" title="Próxima corda"><svg viewBox="0 0 24 24" class="ui-icon" aria-hidden="true"><path d="m9 5 7 7-7 7M5 12h11"/></svg><span>Próxima</span></button>
@@ -457,14 +466,7 @@
         </div>
       </div>
 
-      <footer class="tuner-controls">
-        <button type="button" id="tuner-mic-toggle" class="tuner-mic-button">
-          <svg class="ui-icon tuner-mic-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4m-4 0h8"/></svg>
-          <span>Ativar microfone</span>
-          <i class="tuner-volume-meter" aria-hidden="true"><b></b><b></b><b></b><b></b></i>
-        </button>
-        <button type="button" id="tuner-reference-toggle" class="tuner-reference-button" aria-label="Tocar tom de referência" title="Ouvir a corda de referência"><span aria-hidden="true">♪</span><strong id="tuner-reference-label">Ouvir E2</strong></button>
-      </footer>
+
     </div>
   </section>
 

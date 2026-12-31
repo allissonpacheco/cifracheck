@@ -77,9 +77,10 @@ async function main(){
    assert(result.buttons.every(({button:b,label:l})=>b.width>=44&&b.height>=44&&l.top>=b.top&&l.bottom<=b.bottom&&l.left>=b.left&&l.right<=b.right),"String number must be inside its touch button");
    for(let i of [0,1,3,4])assert(result.buttons[i].button.bottom+2<=result.buttons[i+1].button.top,"String buttons must not overlap");
    assert(result.note.right<=result.detail.left+1,"Note and verdict must not overlap");
-   assert(result.meter.bottom<=result.progress.top+1&&result.progress.bottom<=result.instrument.top+1&&result.instrument.bottom<=result.controls.top+2,"Tuner sections must not overlap");
+   assert(result.meter.bottom<=result.controls.top+2&&result.controls.bottom<=result.progress.top+1&&result.progress.bottom<=result.instrument.top+1,"Tuner layout: meter, primary controls, progress and instrument must not overlap");
    assert(result.scroll<=result.width+1,"No horizontal mobile overflow");
-   if(strictFit)assert(result.controls.bottom<=result.nav.top+2,"Primary controls must fit above mobile navigation");
+   assert(result.controls.bottom<=result.nav.top+2,"Microphone and reference must fit above mobile navigation even on a short phone");
+   if(strictFit)assert(result.buttons.every(({button})=>button.bottom<=result.nav.top+2),"All six string buttons must fit above mobile nav on typical iPhones");
    assert(result.wood.width>=(result.width<=360?110:120),"Headstock must fill its available space at mobile sizes");
  }
  const mobile=await newPage({width:390,height:844});const p=mobile.page;
@@ -221,7 +222,13 @@ async function main(){
   const small=await newPage({width:w,height:h});await noHorizontalOverflow(small.page);await snap(small.page,"inicio-"+w);
   await loc(small.page,'#global-nav [data-global-route="library"]').click();await noHorizontalOverflow(small.page);await snap(small.page,"repertorio-"+w);
   await loc(small.page,'#global-nav [data-global-route="playlists"]').click();await noHorizontalOverflow(small.page);
-  await loc(small.page,'#global-nav [data-global-route="tools"]').click();await noHorizontalOverflow(small.page);await snap(small.page,"ferramentas-"+w);await loc(small.page,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(small.page,"#manager-tuner-view").waitFor({state:"visible"});await assertTunerLayout(small.page,w>320);await snap(small.page,"afinador-"+w);await small.context.close();
+  await loc(small.page,'#global-nav [data-global-route="tools"]').click();await noHorizontalOverflow(small.page);await snap(small.page,"ferramentas-"+w);await loc(small.page,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(small.page,"#manager-tuner-view").waitFor({state:"visible"});await assertTunerLayout(small.page,w>320);await snap(small.page,"afinador-"+w);
+  if(w===320){
+   await small.page.locator("#app-home-screen").evaluate(el=>{el.scrollTop=el.scrollHeight;});
+   const reachable=await small.page.evaluate(()=>[...document.querySelectorAll(".tuner-string-button")].every(el=>{const r=el.getBoundingClientRect(),n=document.querySelector("#global-nav").getBoundingClientRect();return r.top>=0&&r.bottom<=n.top+2;}));
+   assert(reachable,"On a short phone all six peg controls remain reachable by scrolling");
+  }
+  await small.context.close();
  }
  const desktop=await newPage({width:1366,height:900},false,"no-preference");await snap(desktop.page,"desktop-inicio");await loc(desktop.page,'#global-nav [data-global-route="tools"]').click();await snap(desktop.page,"desktop-ferramentas");await desktop.context.close();
  // Service worker test: use only the disposable local fixture, no external accounts.
