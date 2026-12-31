@@ -69,6 +69,9 @@
     --surface-elev:#201a2e; --bg-elev:#191426; --bg-glass:#15121f;
     --text:#f8f5ff; --text-muted:#c0b7cd; --accent:#d2bcff;
     --accent-dim:rgba(210,188,255,.15); --chord-stage:#d9bdff;
+    --primary-bg:#e5d3ff; --primary-ink:#251337; --accent-strong:#e5d3ff; --accent-ink:#251337;
+    --ok:#75e2bd; --warn:#ffcf7b; --danger:#ff8ca5; --amber:#ffcf7b; --emerald:#75e2bd;
+    --border:rgba(221,202,255,.11); --border-strong:rgba(221,202,255,.24);
     --v5-glass:#17131f;
   }
   ::selection { background:var(--accent);color:var(--accent-ink) }

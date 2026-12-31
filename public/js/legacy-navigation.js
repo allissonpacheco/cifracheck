@@ -70,9 +70,7 @@
       if (window.GuitarTuner) window.GuitarTuner.stop();
       settingsTrigger = document.activeElement;
       const currentActive = nav.querySelector(".global-nav-item.active[data-global-route]");
-      previousRoute = currentActive && currentActive.dataset.globalRoute !== "settings"
-        ? currentActive.dataset.globalRoute
-        : "home";
+      previousRoute = currentActive?.dataset.globalRoute || "home";
       document.body.classList.add("manager-settings-active");
       sheet.classList.remove("hidden");
       nav.querySelector('[data-global-route="settings"]')?.setAttribute("aria-expanded", "true");

@@ -8,8 +8,8 @@ const APP_SHELL = [
  "./sounds/nylon/manifest.json", "./sounds/nylon/string-0.mp3", "./sounds/nylon/string-1.mp3", "./sounds/nylon/string-2.mp3", "./sounds/nylon/string-3.mp3", "./sounds/nylon/string-4.mp3", "./sounds/nylon/string-5.mp3",
  "./styles/theme.css", "./styles/tuner.css", "./styles/views.css", "./styles/v5.css", "./styles/v6-tokens.css", "./styles/v6-shell.css", "./styles/v6-studio.css"
 ];
-// Install UI atomically; audio and catalog failures must not prevent PWA recovery.
-const OPTIONAL = APP_SHELL.filter(path=>path.startsWith("./sounds/")||path.startsWith("./data/"));
+// Install UI atomically; audio, catalog and decorative art failures must not prevent PWA recovery.
+const OPTIONAL = APP_SHELL.filter(path=>path.startsWith("./sounds/")||path.startsWith("./data/")||path==="./studio-hero.webp");
 const CORE = APP_SHELL.filter(path=>!OPTIONAL.includes(path));
 const deadline = (promise,ms) => Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(Error("timeout")),ms))]);
 async function fetchAndCache(cache,path){
@@ -68,7 +68,7 @@ self.addEventListener("fetch", event => {
  event.respondWith((async()=>{
    const cache=await caches.open(CACHE_NAME),cached=await cache.match(request);
    if(cached)return cached;
-   try{const response=await fetch(request);if(response.ok&&url.pathname.startsWith("/sounds/nylon/"))await cache.put(request,response.clone());return response;}
+   try{const response=await fetch(request);if(response.ok&&!response.redirected&&(url.pathname.startsWith("/sounds/nylon/")||url.pathname==="/studio-hero.webp"))await cache.put(request,response.clone());return response;}
    catch(_){return (await caches.match(request))||Response.error();}
  })());
 });

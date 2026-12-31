@@ -1,7 +1,7 @@
 "use strict";
 // Executed with Playwright in CI. Never reads or sends the user's chord catalog.
 const {chromium}=require("playwright");
-const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),http=require("node:http");
+const assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),http=require("node:http"),{execFileSync}=require("node:child_process");
 const root=fs.mkdtempSync(path.join(os.tmpdir(),"cifra-check-v5-"));
 const src=path.resolve(__dirname,"../public");
 fs.cpSync(src,root,{recursive:true,filter:p=>p!==path.join(src,"data")&&!p.startsWith(path.join(src,"data")+path.sep)});
@@ -14,12 +14,14 @@ const songs=[
 fs.writeFileSync(path.join(root,"data/songs.json"),JSON.stringify(songs));
 fs.writeFileSync(path.join(root,"data/resenha.json"),JSON.stringify({songs}));
 const mime={".html":"text/html; charset=utf-8",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json",".webp":"image/webp"};
+let servedRoot=root, denyHero=false, legacyRoot=null;
 const server=http.createServer((req,res)=>{
  let url=new URL(req.url,"http://127.0.0.1"),name=decodeURIComponent(url.pathname);
  if(name==="/index.html"){res.writeHead(307,{Location:"/"}).end();return;}
+ if(denyHero&&name==="/studio-hero.webp"){res.writeHead(503).end();return;}
  if(name.endsWith("/"))name+="index.html";
- const file=path.resolve(root,"."+name);
- if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return}
+ const file=path.resolve(servedRoot,"."+name);
+ if(!file.startsWith(servedRoot+path.sep)){res.writeHead(403).end();return}
  fs.readFile(file,(err,data)=>{if(err){res.writeHead(404).end();return}res.writeHead(200,{"Content-Type":mime[path.extname(file)]||"application/octet-stream"});res.end(data)});
 });
 const out=path.resolve(process.env.CIFRA_SCREENSHOTS||"test-artifacts");fs.mkdirSync(out,{recursive:true});
@@ -28,8 +30,8 @@ async function main(){
  const url="http://127.0.0.1:"+server.address().port+"/";
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox"]}:{})});
  const errors=[];
- async function newPage(viewport,offlineTest=false){
-   const context=await browser.newContext({viewport,deviceScaleFactor:1,serviceWorkers:offlineTest?"allow":"block",reducedMotion:"reduce"});
+ async function newPage(viewport,offlineTest=false,reducedMotion="reduce"){
+   const context=await browser.newContext({viewport,deviceScaleFactor:1,serviceWorkers:offlineTest?"allow":"block",reducedMotion});
    await context.route("**/*",route=>route.request().url().startsWith(url)?route.continue():route.abort());
    await context.addInitScript(()=>{
     window.__cifraAudioMeters=[];
@@ -153,7 +155,7 @@ async function main(){
   await loc(small.page,'#global-nav [data-global-route="playlists"]').click();await noHorizontalOverflow(small.page);
   await loc(small.page,'#global-nav [data-global-route="tools"]').click();await noHorizontalOverflow(small.page);await snap(small.page,"ferramentas-"+w);await loc(small.page,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(small.page,"#manager-tuner-view").waitFor({state:"visible"});await assertTunerLayout(small.page,w>320);await snap(small.page,"afinador-"+w);await small.context.close();
  }
- const desktop=await newPage({width:1366,height:900});await snap(desktop.page,"desktop-inicio");await loc(desktop.page,'#global-nav [data-global-route="tools"]').click();await snap(desktop.page,"desktop-ferramentas");await desktop.context.close();
+ const desktop=await newPage({width:1366,height:900},false,"no-preference");await snap(desktop.page,"desktop-inicio");await loc(desktop.page,'#global-nav [data-global-route="tools"]').click();await snap(desktop.page,"desktop-ferramentas");await desktop.context.close();
  // Service worker test: use only the disposable local fixture, no external accounts.
  const off=await newPage({width:390,height:844},true);
  await off.page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await off.page.waitForFunction(()=>!document.getElementById("cifra-startup"));
@@ -162,7 +164,44 @@ async function main(){
  await off.context.setOffline(true);await off.page.reload();await off.page.waitForFunction(()=>!!window.CifraV5Tools);
  await loc(off.page,'#global-nav [data-global-route="tools"]').click();assert.equal(await loc(off.page,".v5-tool-tile").count(),8);assert.equal(await off.page.evaluate(()=>localStorage.getItem("v52-test-preserve")),"intacto");
  await off.context.close();
+ // Actual previous release upgrade under one disposable browser profile.
+ // Git fetch-depth retains V5.4. Copy only software assets, NOT its music catalog.
+ const baseline="d1eb963def4db724c6cce658bba23faa38d93412";
+ let baselineAssets;
+ try{
+   baselineAssets=execFileSync("git",["ls-tree","-r","--name-only",baseline,"public"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim().split("\n").filter(f=>f&&!f.startsWith("public/data/"));
+ }catch(e){if(process.env.CI)throw Error("V5.4 baseline unavailable: upgrade regression cannot run");}
+ if(baselineAssets?.length){
+   legacyRoot=fs.mkdtempSync(path.join(os.tmpdir(),"cifra-check-v54-"));
+   fs.cpSync(root,legacyRoot,{recursive:true});
+   for(const file of baselineAssets){
+     const target=path.join(legacyRoot,file.slice("public/".length));fs.mkdirSync(path.dirname(target),{recursive:true});
+     fs.writeFileSync(target,execFileSync("git",["show",baseline+":"+file],{maxBuffer:32*1024*1024}));
+   }
+   servedRoot=legacyRoot;
+   const upgrade=await newPage({width:390,height:844},true);const up=upgrade.page;
+   await up.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await up.reload();
+   await up.waitForFunction(()=>!!navigator.serviceWorker.controller&&!document.getElementById("cifra-startup"));
+   await snap(up,"mobile-inicio-v54");
+   await up.evaluate(()=>{state.songs[0].favorite=true;saveState();});
+   await up.waitForTimeout(1100);
+   assert.equal(await up.evaluate(()=>state.songs[0].favorite),true);
+   servedRoot=root;denyHero=true;
+   await up.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>reject(Error("V6 service worker did not take control")),20000);
+      navigator.serviceWorker.addEventListener("controllerchange",()=>{clearTimeout(timeout);resolve()},{once:true});
+      registration.update().catch(reject);
+   });});
+   await up.reload();await loc(up,"#home-stat-favorites").waitFor({state:"visible"});
+   await up.waitForFunction(()=>!document.getElementById("cifra-startup"));
+   assert.equal(await loc(up,"#home-stat-favorites").textContent(),"1");
+   assert.equal(await up.evaluate(async()=>{const names=await caches.keys();const c=await caches.open("cifracheck-shell-v20");return names.includes("cifracheck-shell-v19")&&!(await c.match("/studio-hero.webp"))&&!!(await c.match("/styles/v6-shell.css"));}),true);
+   await upgrade.context.setOffline(true);await up.reload();
+   await up.waitForFunction(()=>!document.getElementById("cifra-startup"));
+   assert.equal(await loc(up,"#home-stat-favorites").textContent(),"1");
+   await snap(up,"mobile-upgrade-sem-arte");await upgrade.context.close();denyHero=false;
+ }
  await browser.close();assert.deepEqual(errors,[]);
  console.log("V5: navegação, ferramentas, persistência de treino, afinador sem microfone, palco e shell offline verificados em Chromium com dados de teste.");
 }
-main().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>{server.close();fs.rmSync(root,{recursive:true,force:true})});
+main().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>{server.close();fs.rmSync(root,{recursive:true,force:true});if(legacyRoot)fs.rmSync(legacyRoot,{recursive:true,force:true})});
