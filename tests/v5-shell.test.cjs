@@ -24,7 +24,7 @@ test('V6: design modular e arte local carregados no shell',()=>{
  for(const file of files){assert(html.includes(file),file);assert(sw.includes(file),file);}
  const order=files.slice(0,3).map(file=>html.indexOf(file));
  assert(order[0]<order[1]&&order[1]<order[2]);
- assert(sw.includes('cifracheck-shell-v24'));assert(sw.includes('cifracheck-shell-v23')); 
+ assert(sw.includes('cifracheck-shell-v25'));assert(sw.includes('cifracheck-shell-v24')); 
 });
 
 test('V6.1: shared rhythm and local media modules load before dependent UI',()=>{

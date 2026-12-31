@@ -54,11 +54,41 @@ test("worker only fetches a fixed metadata endpoint, rejects invalid/cross-origi
  const {catalogSearch}=await import("../catalog-worker.js");
  const previous=global.fetch;let called=0;
  global.fetch=async(url,options)=>{called++;const u=new URL(url);assert.equal(u.origin,"https://musicbrainz.org");assert.equal(u.pathname,"/ws/2/recording/");assert.equal(u.searchParams.get("fmt"),"json");assert.match(options.headers["User-Agent"],/CifraCheck\/6\.4/);
- return new Response(JSON.stringify({recordings:[]}),{headers:{"Content-Type":"application/json"}});};
+ return new Response(JSON.stringify({recordings:[{id,title:"Estudo de teste","artist-credit":[{name:"Dupla de teste"}]}]}),{headers:{"Content-Type":"application/json"}});};
  try{
  const invalid=await catalogSearch(new Request("https://app.test/api/catalog/search?q=x"),{});assert.equal(invalid.status,400);
  const bad=await catalogSearch(new Request("https://app.test/api/catalog/search?q=estudo",{headers:{"Origin":"https://other.test"}}),{});assert.equal(bad.status,403);
- const good=await catalogSearch(new Request("https://app.test/api/catalog/search?q=estudo"),{});assert.equal(good.status,200);assert.deepEqual(await good.json(),{source:"MusicBrainz",results:[]});
+ const good=await catalogSearch(new Request("https://app.test/api/catalog/search?q=estudo"),{});assert.equal(good.status,200);const payload=await good.json();assert.equal(payload.source,"MusicBrainz");assert.equal(payload.results[0].id,id);
  const limited=await catalogSearch(new Request("https://app.test/api/catalog/search?q=outra"),{});assert.equal(limited.status,429);assert.equal(called,1);
+ }finally{global.fetch=previous;}
+});
+
+test("Apple fallback returns only whitelisted song metadata, no previews or artwork",async()=>{
+ const {formatApple}=await import("../catalog-worker.js");
+ const track={wrapperType:"track",kind:"song",trackId:123456,trackName:"Estudo de teste",artistName:"Dupla de teste",collectionName:"Álbum fictício",trackTimeMillis:120000,trackViewUrl:"https://music.apple.com/br/album/estudo/1234?i=123456&uo=4",previewUrl:"https://invalid.test/protected.m4a",artworkUrl100:"https://invalid.test/art.jpg"};
+ const rows=formatApple({results:[track,{...track,kind:"music-video"}]},"Estudo","Dupla");
+ assert.equal(rows.length,1);const row=rows[0];assert.equal(row.id,"itunes:123456");assert.equal(row.duration,120);
+ assert.equal(row.metadataUrl,"https://music.apple.com/br/album/estudo/1234?i=123456");
+ assert.equal("previewUrl" in row,false);assert.equal("artworkUrl100" in row,false);
+ const selected=catalog.safeResult({...row,releaseId:release,metadataUrl:"javascript:alert(1)"});
+ assert.equal(selected.metadataUrl,"https://music.apple.com/br/song/123456");assert.equal(selected.releaseId,"");
+ assert.equal(catalog.providerName(selected),"iTunes");assert.equal(media.findCover({...selected,catalog:selected}),null);
+ assert.equal(catalog.findExisting(row,[{id:"local",title:row.title,artist:row.artist,album:row.album,catalog:metadata}]).id,"local");
+ assert.equal(catalog.findExisting(row,[{id:"local",title:row.title,artist:row.artist,album:row.album,catalog:{...row,id:"itunes:999"}}]),null);
+});
+test("MusicBrainz outage falls back to fixed Brazilian metadata-only endpoint and keeps separate throttle",async()=>{
+ const {catalogSearch}=await import("../catalog-worker.js?fallback-test");
+ const previous=global.fetch,calls=[];
+ global.fetch=async(url)=>{
+   const u=new URL(url);calls.push(u.origin);
+   if(u.origin==="https://musicbrainz.org")return new Response("",{status:503});
+   assert.equal(u.origin,"https://itunes.apple.com");assert.equal(u.pathname,"/search");
+   assert.equal(u.searchParams.get("country"),"BR");assert.equal(u.searchParams.get("entity"),"song");
+   return new Response(JSON.stringify({results:[{wrapperType:"track",kind:"song",trackId:123456,trackName:"Faixa de teste",artistName:"Artista fictício",previewUrl:"https://invalid.test/audio",artworkUrl100:"https://invalid.test/art"}]}));
+ };
+ try{
+   const response=await catalogSearch(new Request("https://app.test/api/catalog/search?q=faixa"),{});
+   assert.equal(response.status,200);const payload=await response.json();assert.equal(payload.source,"iTunes");assert.equal(payload.results[0].id,"itunes:123456");assert.doesNotMatch(JSON.stringify(payload),/invalid\.test/);
+   const limited=await catalogSearch(new Request("https://app.test/api/catalog/search?q=outra"),{});assert.equal(limited.status,429);assert.deepEqual(calls,["https://musicbrainz.org","https://itunes.apple.com"]);
  }finally{global.fetch=previous;}
 });

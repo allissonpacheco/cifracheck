@@ -1878,7 +1878,7 @@
     const originalLabel=/^https:\/\/open\.spotify\.com\/track\//i.test(safeSpotify)?"Abrir faixa no Spotify ↗":"Buscar música no Spotify ↗";
     const refHref=escapeHtml(media().serviceLink(song,true));
     const catalog=window.CifraCatalog?.selectedMetadata(song.catalog);
-    const catalogLinks=catalog?'<a class="v5-action" href="'+escapeHtml(catalog.metadataUrl)+'" target="_blank" rel="noopener noreferrer">Dados da gravação (MusicBrainz) ↗</a><a class="v5-action" href="'+escapeHtml(window.CifraCatalog.chartLink(song))+'" target="_blank" rel="noopener noreferrer">Buscar cifra ↗</a>':"";
+    const catalogLinks=catalog?'<a class="v5-action" href="'+escapeHtml(catalog.metadataUrl)+'" target="_blank" rel="noopener noreferrer">Dados da gravação ('+escapeHtml(window.CifraCatalog.providerName(catalog))+') ↗</a><a class="v5-action" href="'+escapeHtml(window.CifraCatalog.chartLink(song))+'" target="_blank" rel="noopener noreferrer">Buscar cifra ↗</a>':"";
     const refButton=song.refArtist&&song.refArtist!==song.artist?'<a class="v5-action" href="'+refHref+'" target="_blank" rel="noopener noreferrer">Buscar versão de referência ↗</a>':"";
     dialog.innerHTML='<div class="v51-preview-dialog-head"><span class="v51-preview-kicker">MÍDIA DA FAIXA</span><button type="button" class="v5-action" data-preview-close aria-label="Fechar">×</button></div>'+
       '<div class="v61-media-song"><div class="v6-song-cover v61-dialog-cover" aria-hidden="true"><svg viewBox="0 0 24 24" class="ui-icon"><path d="M9 18V6l12-3v12M9 18c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2zm12-3c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2z"/></svg></div><div><h2>'+escapeHtml(song.title)+'</h2><small>'+escapeHtml(song.artist||"Artista não informado")+'</small></div></div>'+

@@ -6,19 +6,35 @@
   const UUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   const clean=(v,n=180)=>String(v??"").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,n);
   const norm=v=>clean(v,300).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").replace(/\s*&\s*/g," e ").replace(/[^\p{L}\p{N}]+/gu," ").trim();
-  const safeId=v=>UUID.test(String(v||""))?String(v).toLowerCase():"";
+  const safeUuid=v=>UUID.test(String(v||""))?String(v).toLowerCase():"";
+  const safeId=v=>safeUuid(v)||(/^itunes:\d{1,16}$/.test(String(v||""))?String(v):"");
+  function providerName(row){return String(row?.id||"").startsWith("itunes:")?"iTunes":"MusicBrainz";}
+  function appleLink(raw,id){
+    const n=id.slice(7);
+    try{
+      const url=new URL(String(raw||""));
+      if(url.protocol==="https:"&&["music.apple.com","itunes.apple.com"].includes(url.hostname)&&!url.username&&!url.password&&!url.port){
+        if(url.searchParams.get("i")===n&&/\/album\//.test(url.pathname)){url.search="";url.searchParams.set("i",n);url.hash="";return url.toString();}
+        if(/\/song\//.test(url.pathname)&&url.pathname.endsWith("/"+n)){url.search="";url.hash="";return url.toString();}
+      }
+    }catch(_){}
+    return "https://music.apple.com/br/song/"+n;
+  }
   const matches=(value,query)=>{const source=norm(value);return norm(query).split(" ").every(token=>source.includes(token));};
   function safeResult(raw){
     const id=safeId(raw?.id),title=clean(raw?.title),artist=clean(raw?.artist,160);
     if(!id||!title||!artist)return null;
-    return {id,title,artist,album:clean(raw.album),duration:Number.isFinite(+raw.duration)&&+raw.duration>0?Math.min(86400,Math.round(+raw.duration)):0,
-      releaseId:safeId(raw.releaseId),releaseGroupId:safeId(raw.releaseGroupId),date:clean(raw.date,10),disambiguation:clean(raw.disambiguation,100),
-      metadataUrl:"https://musicbrainz.org/recording/"+id,score:Math.max(0,Math.min(100,Number(raw.score)||0))};
+    const provider=providerName({id}),apple=provider==="iTunes";
+    return {id,provider,title,artist,album:clean(raw.album),duration:Number.isFinite(+raw.duration)&&+raw.duration>0?Math.min(86400,Math.round(+raw.duration)):0,
+      releaseId:apple?"":safeUuid(raw.releaseId),releaseGroupId:apple?"":safeUuid(raw.releaseGroupId),date:clean(raw.date,10),disambiguation:clean(raw.disambiguation,100),
+      metadataUrl:apple?appleLink(raw.metadataUrl,id):"https://musicbrainz.org/recording/"+id,score:Math.max(0,Math.min(100,Number(raw.score)||0))};
   }
   function safeResults(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).map(safeResult).filter(r=>r&&!seen.has(r.id)&&seen.add(r.id)).slice(0,MAX_ROWS);}
   function findExisting(result,songs){
     const sameId=safeId(result?.id)&&songs.find(song=>safeId(song.catalog?.id)===safeId(result.id));
     if(sameId)return sameId;
+    const crossProvider=songs.filter(song=>safeId(song.catalog?.id)&&providerName(song.catalog)!==providerName(result)&&norm(song.title)===norm(result.title)&&norm(song.artist)===norm(result.artist)&&norm(song.album)&&norm(song.album)===norm(result.album)&&+song.catalog.duration>0&&+result.duration>0&&Math.abs(+song.catalog.duration-+result.duration)<=2);
+    if(crossProvider.length===1)return crossProvider[0];
     const candidates=songs.filter(song=>!safeId(song.catalog?.id)&&norm(song.title)===norm(result.title)&&norm(song.artist)===norm(result.artist));
     const sameAlbum=candidates.find(song=>norm(song.album)&&norm(song.album)===norm(result.album));
     if(sameAlbum)return sameAlbum;
@@ -115,14 +131,14 @@
       results.replaceChildren();
       addGroup("No seu repertório",local,true);
       const cleanRemote=safeResults(remote).filter(r=>!findExisting(r,local));
-      addGroup(source==="cache"?"Consultas salvas no aparelho":"Catálogo MusicBrainz",cleanRemote,false);
+      addGroup(source==="cache"?"Consultas salvas no aparelho":"Catálogo "+(cleanRemote.length?providerName(cleanRemote[0]):"de músicas"),cleanRemote,false);
     }
     function setSelected(row){
       selected.hidden=false;selected.replaceChildren();
       const art=el("div","catalog-selected-text");art.append(el("strong",null,row.title),el("small",null,[row.artist,row.album,formatDuration(row.duration)].filter(Boolean).join(" · ")));
       const note=el("small","catalog-selected-note","Dados da gravação escolhida. Falta adicionar a cifra e o áudio do seu acervo, se ainda não estiverem salvos.");
       const links=el("div","catalog-selected-links");
-      for(const [caption,href] of [["MusicBrainz ↗",row.metadataUrl],["Buscar gravação ↗",spotifyLink(row)],["Buscar cifra ↗",chartLink(row)]]){
+      for(const [caption,href] of [[providerName(row)+" ↗",row.metadataUrl],["Buscar gravação ↗",spotifyLink(row)],["Buscar cifra ↗",chartLink(row)]]){
         const a=el("a","btn",caption);a.href=href;a.target="_blank";a.rel="noopener noreferrer";links.append(a);
       }
       const quick=el("button","btn btn-primary catalog-quick-save","＋ Salvar na biblioteca");quick.type="button";quick.id="catalog-quick-save";quick.addEventListener("click",()=>onQuickSave?.());
@@ -138,14 +154,14 @@
       }
       status.textContent="Consultando catálogo…";
       const controller=new AbortController();abort=controller;
-      const deadline=setTimeout(()=>controller.abort(),9000);
+      const deadline=setTimeout(()=>controller.abort(),14500);
       try{
         const url=new URL("/api/catalog/search",location.origin);url.searchParams.set("q",q);if(a)url.searchParams.set("artist",a);
         const options={signal:controller.signal,credentials:"same-origin",headers:{"Accept":"application/json"}};
         let response=await fetch(url,options);
         if(response.status===429&&token===revision){
           status.textContent="Aguardando intervalo entre pesquisas…";
-          await new Promise(resolve=>setTimeout(resolve,2000));
+          await new Promise(resolve=>setTimeout(resolve,Math.min(5000,Math.max(2000,(Number(response.headers.get("Retry-After"))||2)*1000))));
           if(token!==revision||controller.signal.aborted)return;
           response=await fetch(url,options);
         }
@@ -180,7 +196,7 @@
     submit.addEventListener("click",()=>schedule(true));
     return {reset(existing){cancel();queryKey="";lastRemote=null;title.value="";artist.value="";results.replaceChildren();selected.hidden=true;status.textContent="Digite o nome da música.";root.hidden=Boolean(existing);},setSelected,cancel,clearSelection(){selected.hidden=true;status.textContent="Dados alterados manualmente."}};
   }
-  const api={safeResult,safeResults,findExisting,localResults,formatDuration,spotifyLink,chartLink,selectedMetadata,attach,normalize:norm,storedResults,rememberResults};
+  const api={safeResult,safeResults,findExisting,localResults,formatDuration,spotifyLink,chartLink,selectedMetadata,attach,normalize:norm,providerName,storedResults,rememberResults};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   if(typeof window!=="undefined")window.CifraCatalog=api;
 })();
