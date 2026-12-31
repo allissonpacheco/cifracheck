@@ -173,6 +173,7 @@ async function main(){
  await loc(p,"#manager-song-rhythm").selectOption("B2");await loc(p,"#manager-song-bpm").fill("87");
  await loc(p,"#manager-save-song").click();await loc(p,"#manager-library-view").waitFor({state:"visible"});
  assert.equal(await p.evaluate(()=>state.songs.find(s=>s.id==="1A").rhythm),"B2");assert.equal(await p.evaluate(()=>state.songs.find(s=>s.id==="1A").bpm),87);
+ assert.deepEqual(await p.evaluate(()=>RepertoireManager.getPlaylists().find(p=>p.id==="sertanejo").songIds),["1A","demo-2","demo-3"]);
  await loc(p,'[data-open-song="1A"]').click();await loc(p,"body.manager-stage-active").waitFor();await snap(p,"mobile-palco");
  await loc(p,'[data-stage-preview="1A"]').click();await loc(p,'[data-stage-preview="1A"][aria-pressed="true"]').waitFor();
  await loc(p,".stage-card .preview-toggle").click();await loc(p,'[data-stage-preview="1A"][aria-pressed="false"]').waitFor();

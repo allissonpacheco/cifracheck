@@ -899,8 +899,11 @@
     let playlistMembershipChanged = false;
     playlists.forEach(playlist => {
       const current = Array.isArray(playlist.songIds) ? playlist.songIds : [];
-      const next = current.filter(id => id !== song.id);
-      if (selectedPlaylists.has(playlist.id)) next.push(song.id);
+      // Editing tempo/lyrics must not move a song already in a setlist.
+      const included = selectedPlaylists.has(playlist.id);
+      const next = included
+        ? (current.includes(song.id) ? current.slice() : [...current, song.id])
+        : current.filter(id => id !== song.id);
       if (next.length !== current.length || next.some((id, itemIndex) => id !== current[itemIndex])) {
         playlist.songIds = next;
         playlist.updatedAt = new Date().toISOString();
