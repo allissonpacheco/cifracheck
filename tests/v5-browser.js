@@ -138,7 +138,7 @@ async function main(){
  // Actual stage navigation must update the Home resume card and describe the capo target.
  await p.evaluate(()=>{const first=state.songs.find(s=>s.id==="1A"),second=state.songs.find(s=>s.id==="demo-2");first.capoMode="manual";first.manualCapo=2;second.capoMode="manual";second.manualCapo=5;});
  const playlist=loc(p,"[data-playlist-play]").first();await playlist.click();await loc(p,"body.manager-stage-active").waitFor();await loc(p,".thumb-bar").waitFor({state:"visible"});
- assert.match(await loc(p,".stage-radar").first().textContent(),/Capo na 2ª casa/i);
+ await loc(p,".stage-radar").first().waitFor({state:"visible"});assert.match(await loc(p,".stage-radar").first().textContent(),/Capo na 2ª casa/i);
  await loc(p,"#stage-next").click();assert.match(await loc(p,".stage-radar").first().textContent(),/Mova o capo para a 5ª casa/i);
  assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("cifracheck-last-played")).songId),"demo-2");
  await loc(p,"#stage-prev").click();assert.match(await loc(p,".stage-radar").first().textContent(),/Mova o capo para a 2ª casa/i);

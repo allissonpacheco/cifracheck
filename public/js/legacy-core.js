@@ -939,7 +939,7 @@ function renderV3Stage() {
     html += '</article>';
     if (v3Index < seq.length - 1) {
       const next = seq[v3Index + 1];
-      const nextProc = processSong(getMasterSong(next), state.opts);
+      const nextProc = processStageSong(getMasterSong(next));
       html += '<div class="stage-end"><strong>Próxima → [' + next.id + '] ' + escapeHtml(next.title) + '</strong><br>' +
         escapeHtml(next.artist) + ' • ' + escapeHtml(next.rhythm) + ' • ' + escapeHtml(nextProc.realKey) +
         ' • ' + (nextProc.capo ? '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3z"/><path d="M12 9v5m0 3h.01"/></svg> Pôr Capo na ' + nextProc.capo + 'ª casa' : '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg> Sem Capo') +
