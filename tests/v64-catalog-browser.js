@@ -10,11 +10,12 @@ fs.mkdirSync(path.join(root,"data"));
 const songs=[{id:"1A",track:1,title:"Estudo local",artist:"Teste Local",refArtist:"Teste Local",origKey:"G",rhythm:"B1",bpm:80,rawText:"Tom: G\n[Exercício]\nG    C\nsom de teste"}];
 fs.writeFileSync(path.join(root,"data/songs.json"),JSON.stringify(songs));fs.writeFileSync(path.join(root,"data/resenha.json"),JSON.stringify({songs}));
 const record={id:"itunes:987654321",provider:"iTunes",metadataUrl:"https://music.apple.com/br/song/987654321",title:"Faixa de teste",artist:"Artista fictício",album:"Álbum de teste",duration:100,date:"2026",releaseId:"22222222-2222-4222-8222-222222222222",releaseGroupId:"33333333-3333-4333-8333-333333333333",score:100};
-const queries=[];
+const queries=[],directQueries=[];
+const directFallback=process.env.CATALOG_GATEWAY_ONLY!=="1";
 const mime={".html":"text/html; charset=utf-8",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json",".webp":"image/webp",".mp3":"audio/mpeg"};
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
- if(url.pathname==="/api/catalog/search"){queries.push([...url.searchParams.keys()]);res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"}).end(JSON.stringify({source:"iTunes",results:url.searchParams.get("q")?.toLowerCase().includes("faixa")?[record]:[]}));return;}
+ if(url.pathname==="/api/catalog/search"){queries.push([...url.searchParams.keys()]);res.writeHead(directFallback?503:200,{"Content-Type":"application/json","Cache-Control":"no-store"}).end(JSON.stringify(directFallback?{error:"Mock unavailable"}:{source:"iTunes",results:url.searchParams.get("q")?.toLowerCase().includes("faixa")?[record]:[]}));return;}
  if(url.pathname==="/index.html"){res.writeHead(307,{Location:"/"}).end();return;}
  const name=url.pathname.endsWith("/")?url.pathname+"index.html":url.pathname,file=path.resolve(root,"."+name);
  if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return}
@@ -33,7 +34,16 @@ const makeWav=()=>{
  const url="http://127.0.0.1:"+server.address().port+"/";
  browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox"]}:{})});
  context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,serviceWorkers:"allow",reducedMotion:"reduce"});
- await context.route("**/*",route=>route.request().url().startsWith(url)?route.continue():route.abort());
+ await context.route("**/*",route=>{
+   const requested=new URL(route.request().url());
+   if(requested.href.startsWith(url))return route.continue();
+   if(directFallback&&requested.origin==="https://itunes.apple.com"&&requested.pathname==="/search"){
+     directQueries.push(Object.fromEntries(requested.searchParams));
+     const track={wrapperType:"track",kind:"song",trackId:987654321,trackName:record.title,artistName:record.artist,collectionName:record.album,trackTimeMillis:record.duration*1000,trackViewUrl:record.metadataUrl,previewUrl:"https://invalid.test/audio",artworkUrl100:"https://invalid.test/art"};
+     return route.fulfill({status:200,contentType:"application/json",headers:{"Access-Control-Allow-Origin":"*"},body:JSON.stringify({results:requested.searchParams.get("term")?.toLowerCase().includes("faixa")?[track]:[]})});
+   }
+   return route.abort();
+ });
  await context.addInitScript(()=>{
    const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(...args){window.__lastMedia=this;return play.apply(this,args)};
  });
@@ -92,6 +102,8 @@ const makeWav=()=>{
  assert.match(await L("#manager-song-lyrics").inputValue(),/Texto de teste/);
  assert.equal(await page.evaluate(async(id)=>(await CifraRepertoireMedia.getPreview(id)).duration,songId),5);
  assert.ok(queries.length>0&&queries.every(keys=>keys.every(k=>["q","artist"].includes(k))));
+ if(directFallback){assert.ok(directQueries.some(q=>q.term==="Faixa de teste"));assert.ok(directQueries.every(q=>q.country==="BR"&&q.entity==="song"&&q.media==="music"));}
+ else assert.equal(directQueries.length,0);
  assert.deepEqual(errors,[]);
  console.log("V6.4 catalog browser: metadata, dedup, plaintext import, actual five-second local crop and offline reload passed");
 })().catch(error=>{console.error(error);process.exitCode=1}).finally(async()=>{if(context)await context.close().catch(()=>{});if(browser)await browser.close().catch(()=>{});server.close();fs.rmSync(root,{recursive:true,force:true});});

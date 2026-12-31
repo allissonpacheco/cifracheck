@@ -1,5 +1,5 @@
 "use strict";
-const CACHE_NAME = "cifracheck-shell-v25";
+const CACHE_NAME = "cifracheck-shell-v26";
 const APP_SHELL = [
  "./", "./app-icon.svg", "./studio-hero.webp", "./tuner-kirei.webp", "./apple-touch-icon.png", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
  "./data/resenha.json", "./data/songs.json", "./js/app.js", "./js/rhythm-patterns.js", "./js/audio.js", "./js/nylon.js", "./js/chords.js",
@@ -31,7 +31,7 @@ self.addEventListener("install",event=>event.waitUntil((async()=>{
 self.addEventListener("activate",event=>event.waitUntil((async()=>{
  // Keep the immediately preceding version for suspended iOS clients.
  const names=await caches.keys();
- await Promise.all(names.filter(key=>key.startsWith("cifracheck-shell-")&&key!==CACHE_NAME&&key!=="cifracheck-shell-v16"&&key!=="cifracheck-shell-v17"&&key!=="cifracheck-shell-v18"&&key!=="cifracheck-shell-v19"&&key!=="cifracheck-shell-v20"&&key!=="cifracheck-shell-v21"&&key!=="cifracheck-shell-v22"&&key!=="cifracheck-shell-v23"&&key!=="cifracheck-shell-v24").map(key=>caches.delete(key)));
+ await Promise.all(names.filter(key=>key.startsWith("cifracheck-shell-")&&key!==CACHE_NAME&&key!=="cifracheck-shell-v16"&&key!=="cifracheck-shell-v17"&&key!=="cifracheck-shell-v18"&&key!=="cifracheck-shell-v19"&&key!=="cifracheck-shell-v20"&&key!=="cifracheck-shell-v21"&&key!=="cifracheck-shell-v22"&&key!=="cifracheck-shell-v23"&&key!=="cifracheck-shell-v24"&&key!=="cifracheck-shell-v25").map(key=>caches.delete(key)));
  await self.clients.claim();
 })()));
 self.addEventListener("fetch", event => {

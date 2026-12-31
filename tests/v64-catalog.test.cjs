@@ -92,3 +92,24 @@ test("MusicBrainz outage falls back to fixed Brazilian metadata-only endpoint an
    const limited=await catalogSearch(new Request("https://app.test/api/catalog/search?q=outra"),{});assert.equal(limited.status,429);assert.deepEqual(calls,["https://musicbrainz.org","https://itunes.apple.com"]);
  }finally{global.fetch=previous;}
 });
+
+test("browser direct metadata fallback on gateway failure discards all preview and art fields",async()=>{
+ const calls=[],status=[];
+ const rows=await catalog.onlineResults("Faixa de teste","Artista fictício",{origin:"https://app.test",signal:new AbortController().signal,onStatus:s=>status.push(s),fetcher:async(raw,options)=>{
+   const url=new URL(raw);calls.push(url);
+   if(url.origin==="https://app.test")return new Response("",{status:503});
+   assert.equal(url.origin,"https://itunes.apple.com");assert.equal(url.pathname,"/search");assert.equal(url.searchParams.get("term"),"Faixa de teste Artista fictício");
+   assert.equal(url.searchParams.get("country"),"BR");assert.equal(url.searchParams.get("entity"),"song");
+   assert.equal(options.credentials,"omit");assert.equal(options.referrerPolicy,"no-referrer");assert.equal(options.redirect,"error");
+   return new Response(JSON.stringify({results:[{wrapperType:"track",kind:"song",trackId:900,trackName:"Faixa de teste",artistName:"Artista fictício",collectionName:"Álbum fictício",trackTimeMillis:123000,previewUrl:"https://invalid.test/audio",artworkUrl100:"https://invalid.test/image",trackViewUrl:"https://music.apple.com/br/album/estudo/123?i=900"},{wrapperType:"track",kind:"music-video",trackId:901,trackName:"Not a song",artistName:"A"}]}));
+ }});
+ assert.equal(rows.length,1);assert.equal(rows[0].id,"itunes:900");assert.equal(rows[0].duration,123);assert.equal(rows[0].metadataUrl,"https://music.apple.com/br/album/estudo/123?i=900");assert.doesNotMatch(JSON.stringify(rows),/invalid\.test/);assert.equal(calls.length,2);assert.ok(status.some(s=>s.includes("iTunes diretamente")));
+});
+test("browser does not use direct API to bypass gateway 429",async()=>{
+ const fresh=(delete require.cache[require.resolve("../public/js/catalog.js")],require("../public/js/catalog.js"));
+ const calls=[];
+ await assert.rejects(fresh.onlineResults("Faixa de teste","",{origin:"https://app.test",signal:new AbortController().signal,fetcher:async(raw)=>{
+   calls.push(new URL(raw).origin);return new Response("",{status:429,headers:{"Retry-After":"2"}});
+ }}),/Aguarde alguns segundos/);
+ assert.deepEqual(calls,["https://app.test","https://app.test"]);
+});

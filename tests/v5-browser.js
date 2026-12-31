@@ -272,21 +272,21 @@ async function main(){
  // Service worker test: use only the disposable local fixture, no external accounts.
  const off=await newPage({width:390,height:844},true);
  await off.page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await off.page.waitForFunction(()=>!document.getElementById("cifra-startup"));
- const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v25"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);assert(await off.page.evaluate(async()=>{const cache=await caches.open("cifracheck-shell-v25");return Boolean(await cache.match("/studio-hero.webp"))&&Boolean(await cache.match("/tuner-kirei.webp"))&&Boolean(await cache.match("/styles/v63-tuner.css"))}));await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
+ const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v26"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);assert(await off.page.evaluate(async()=>{const cache=await caches.open("cifracheck-shell-v26");return Boolean(await cache.match("/studio-hero.webp"))&&Boolean(await cache.match("/tuner-kirei.webp"))&&Boolean(await cache.match("/styles/v63-tuner.css"))}));await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
  await off.page.evaluate(()=>localStorage.setItem("v52-test-preserve","intacto"));
  await off.context.setOffline(true);await off.page.reload();await off.page.waitForFunction(()=>!!window.CifraV5Tools);
  await loc(off.page,'#global-nav [data-global-route="tools"]').click();assert.equal(await loc(off.page,".v5-tool-tile").count(),8);assert.equal(await off.page.evaluate(()=>localStorage.getItem("v52-test-preserve")),"intacto");
  await off.context.close();
- console.log("QA: Atualização V6.4");
+ console.log("QA: Atualização V6.4.1");
  // Actual previous release upgrade under one disposable browser profile.
- // Git fetch-depth retains V6.4. Copy only software assets, NOT its music catalog.
- const baseline="d6e81839b3ed979fafa8881f32696aa2d99f5d49";
+ // Git fetch-depth retains V6.4.1. Copy only software assets, NOT its music catalog.
+ const baseline="e7915ddcff95cbb09c86a4301b38eba91c04b698";
  let baselineAssets;
  try{
    baselineAssets=execFileSync("git",["ls-tree","-r","--name-only",baseline,"public"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim().split("\n").filter(f=>f&&!f.startsWith("public/data/"));
- }catch(e){if(process.env.CI)throw Error("V6.4 baseline unavailable: upgrade regression cannot run");}
+ }catch(e){if(process.env.CI)throw Error("V6.4.1 baseline unavailable: upgrade regression cannot run");}
  if(baselineAssets?.length){
-   legacyRoot=fs.mkdtempSync(path.join(os.tmpdir(),"cifra-check-v64-"));
+   legacyRoot=fs.mkdtempSync(path.join(os.tmpdir(),"cifra-check-v641-"));
    fs.cpSync(root,legacyRoot,{recursive:true});
    for(const file of baselineAssets){
      const target=path.join(legacyRoot,file.slice("public/".length));fs.mkdirSync(path.dirname(target),{recursive:true});
@@ -296,14 +296,14 @@ async function main(){
    const upgrade=await newPage({width:390,height:844},true);const up=upgrade.page;
    await up.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await up.reload();
    await up.waitForFunction(()=>!!navigator.serviceWorker.controller&&!document.getElementById("cifra-startup"));
-   await snap(up,"mobile-inicio-v64");
+   await snap(up,"mobile-inicio-v641");
    await up.evaluate(async()=>{state.songs[0].favorite=true;saveState();await RepertoireManager.putAudio("1A",new Blob([new Uint8Array([1,2,3,4])],{type:"audio/wav"}),"2026-01-01T00:00:00.000Z");await CifraRepertoireMedia.putPreview("1A",new Blob([new Uint8Array([1,2,3,4,5])],{type:"audio/wav"}),{duration:1,name:"trecho-teste.wav"});});
    await up.waitForTimeout(1100);
    assert.equal(await up.evaluate(()=>state.songs[0].favorite),true);
-   await up.evaluate(async()=>{const old=await caches.open("cifracheck-shell-v24");await old.delete("/studio-hero.webp");await old.delete("/tuner-kirei.webp");});
+   await up.evaluate(async()=>{const old=await caches.open("cifracheck-shell-v25");await old.delete("/studio-hero.webp");await old.delete("/tuner-kirei.webp");});
    servedRoot=root;denyHero=true;
    await up.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await new Promise((resolve,reject)=>{
-      const timeout=setTimeout(()=>reject(Error("V6.4.1 service worker did not take control")),20000);
+      const timeout=setTimeout(()=>reject(Error("V6.4.2 service worker did not take control")),20000);
       navigator.serviceWorker.addEventListener("controllerchange",()=>{clearTimeout(timeout);resolve()},{once:true});
       registration.update().catch(reject);
    });});
@@ -312,7 +312,7 @@ async function main(){
    assert.equal(await loc(up,"#home-stat-favorites").textContent(),"1");
    assert.equal(await up.evaluate(async()=>(await RepertoireManager.getAudio("1A")).updatedAt),"2026-01-01T00:00:00.000Z");
    assert.equal(await up.evaluate(async()=>(await CifraRepertoireMedia.getPreview("1A"))?.blob.size),5);
-   assert.equal(await up.evaluate(async()=>{const names=await caches.keys();const c=await caches.open("cifracheck-shell-v25");return names.includes("cifracheck-shell-v24")&&!(await c.match("/studio-hero.webp"))&&!(await c.match("/tuner-kirei.webp"))&&!!(await c.match("/styles/v63-tuner.css"))&&!!(await c.match("/js/catalog.js"))&&!!(await c.match("/styles/v64-catalog.css"));}),true);
+   assert.equal(await up.evaluate(async()=>{const names=await caches.keys();const c=await caches.open("cifracheck-shell-v26");return names.includes("cifracheck-shell-v25")&&!(await c.match("/studio-hero.webp"))&&!(await c.match("/tuner-kirei.webp"))&&!!(await c.match("/styles/v63-tuner.css"))&&!!(await c.match("/js/catalog.js"))&&!!(await c.match("/styles/v64-catalog.css"));}),true);
    await upgrade.context.setOffline(true);await up.reload();
    await up.waitForFunction(()=>!document.getElementById("cifra-startup"));
    assert.equal(await loc(up,"#home-stat-favorites").textContent(),"1");

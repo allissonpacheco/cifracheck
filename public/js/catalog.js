@@ -30,6 +30,87 @@
       metadataUrl:apple?appleLink(raw.metadataUrl,id):"https://musicbrainz.org/recording/"+id,score:Math.max(0,Math.min(100,Number(raw.score)||0))};
   }
   function safeResults(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).map(safeResult).filter(r=>r&&!seen.has(r.id)&&seen.add(r.id)).slice(0,MAX_ROWS);}
+  // The direct fallback uses Apple's documented JSON catalog endpoint only.
+  // Never follow, persist or display any audio/art URLs from its response.
+  function formatApple(payload,title,artist=""){
+    const keys=new Set(),rows=[];
+    for(const track of (Array.isArray(payload?.results)?payload.results:[]).slice(0,50)){
+      const id=String(track?.trackId||"");
+      if(track?.wrapperType!=="track"||track.kind!=="song"||!/^\d{1,16}$/.test(id))continue;
+      const row=safeResult({id:"itunes:"+id,title:track.trackName,artist:track.artistName,album:track.collectionName,
+        duration:Number(track.trackTimeMillis)>0&&Number(track.trackTimeMillis)<86400000?Math.round(Number(track.trackTimeMillis)/1000):0,metadataUrl:track.trackViewUrl});
+      if(!row)continue;
+      const key=[norm(row.title),norm(row.artist),norm(row.album),row.duration].join("|");
+      if(keys.has(key))continue;keys.add(key);rows.push(row);
+    }
+    const q=norm(title),a=norm(artist),rank=r=>(norm(r.title)===q?100:norm(r.title).startsWith(q)?30:0)+(a&&norm(r.artist)===a?40:0);
+    return safeResults(rows.sort((x,y)=>rank(y)-rank(x)));
+  }
+  function aborted(signal){if(signal?.aborted)throw new Error("Pesquisa cancelada.");}
+  function pause(ms,signal){
+    return new Promise((resolve,reject)=>{
+      if(signal?.aborted){reject(Error("Pesquisa cancelada."));return;}
+      const done=()=>{signal?.removeEventListener("abort",cancel);resolve();};
+      const timer=setTimeout(done,ms);
+      const cancel=()=>{clearTimeout(timer);signal?.removeEventListener("abort",cancel);reject(Error("Pesquisa cancelada."));};
+      signal?.addEventListener("abort",cancel,{once:true});
+    });
+  }
+  async function requestJson(url,options,signal,deadline,fetcher){
+    aborted(signal);
+    const controller=new AbortController(),cancel=()=>controller.abort();
+    signal?.addEventListener("abort",cancel,{once:true});
+    const timer=setTimeout(cancel,deadline);
+    try{
+      const response=await fetcher(url,{...options,signal:controller.signal});
+      return {status:response.status,ok:response.ok,retryAfter:response.headers?.get("Retry-After"),payload:response.ok?await response.json():null};
+    }finally{clearTimeout(timer);signal?.removeEventListener("abort",cancel);}
+  }
+  let directNextAt=0,directInFlight=false,gatewayUnavailableUntil=0;
+  async function directApple(title,artist,signal,onStatus,fetcher){
+    aborted(signal);
+    if(typeof navigator!=="undefined"&&navigator.onLine===false)throw Error("Sem internet.");
+    const wait=Math.max(0,directNextAt-Date.now());
+    if(wait||directInFlight){onStatus("Aguardando intervalo entre pesquisas…");await pause(Math.max(100,wait),signal);}
+    aborted(signal);
+    if(directInFlight||Date.now()<directNextAt)throw Error("Aguarde alguns segundos entre pesquisas.");
+    directInFlight=true;directNextAt=Date.now()+3100;
+    onStatus("Consultando iTunes diretamente…");
+    const url=new URL("https://itunes.apple.com/search");
+    url.searchParams.set("term",[title,artist].filter(Boolean).join(" "));
+    url.searchParams.set("country","BR");url.searchParams.set("media","music");url.searchParams.set("entity","song");url.searchParams.set("limit","30");
+    if(!artist)url.searchParams.set("attribute","songTerm");
+    try{
+      const result=await requestJson(url,{mode:"cors",credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",headers:{"Accept":"application/json"}},signal,5500,fetcher);
+      if(!result.ok)throw Error(result.status===429?"Aguarde alguns segundos entre pesquisas.":"Catálogo indisponível.");
+      return formatApple(result.payload,title,artist);
+    }finally{directInFlight=false;}
+  }
+  async function onlineResults(title,artist,{origin,signal,onStatus=()=>{},fetcher=globalThis.fetch}={}){
+    // Only the explicitly typed name/artist leave the app. The user's
+    // repertoire, chart text, notes, local media and credentials never do.
+    if(Date.now()<gatewayUnavailableUntil)return directApple(title,artist,signal,onStatus,fetcher);
+    const url=new URL("/api/catalog/search",origin);
+    url.searchParams.set("q",title);if(artist)url.searchParams.set("artist",artist);
+    const request=()=>requestJson(url,{credentials:"same-origin",headers:{"Accept":"application/json"}},signal,10000,fetcher);
+    let result,limited=false;
+    try{
+      result=await request();
+      if(result.status===429){
+        limited=true;onStatus("Aguardando intervalo entre pesquisas…");
+        await pause(Math.min(5000,Math.max(2000,(Number(result.retryAfter)||2)*1000)),signal);
+        result=await request();
+      }
+    }catch(error){
+      aborted(signal);
+      if(limited)throw error;
+      gatewayUnavailableUntil=Date.now()+120000;
+      return directApple(title,artist,signal,onStatus,fetcher);
+    }
+    if(result.ok)return safeResults(result.payload?.results);
+    if(!limited&&(result.status===502||result.status===503)){gatewayUnavailableUntil=Date.now()+120000;return directApple(title,artist,signal,onStatus,fetcher);}
+    throw Error(result.status===429?"Aguarde alguns segundos entre pesquisas.":"Catálogo indisponível.");
+  }
   function findExisting(result,songs){
     const sameId=safeId(result?.id)&&songs.find(song=>safeId(song.catalog?.id)===safeId(result.id));
     if(sameId)return sameId;
@@ -154,27 +235,18 @@
       }
       status.textContent="Consultando catálogo…";
       const controller=new AbortController();abort=controller;
-      const deadline=setTimeout(()=>controller.abort(),14500);
+      const deadline=setTimeout(()=>controller.abort(),22000);
       try{
-        const url=new URL("/api/catalog/search",location.origin);url.searchParams.set("q",q);if(a)url.searchParams.set("artist",a);
-        const options={signal:controller.signal,credentials:"same-origin",headers:{"Accept":"application/json"}};
-        let response=await fetch(url,options);
-        if(response.status===429&&token===revision){
-          status.textContent="Aguardando intervalo entre pesquisas…";
-          await new Promise(resolve=>setTimeout(resolve,Math.min(5000,Math.max(2000,(Number(response.headers.get("Retry-After"))||2)*1000))));
-          if(token!==revision||controller.signal.aborted)return;
-          response=await fetch(url,options);
-        }
-        if(!response.ok)throw Error("Catálogo indisponível.");
-        const payload=await response.json(),online=safeResults(payload.results);
+        const online=await onlineResults(q,a,{origin:location.origin,signal:controller.signal,onStatus:message=>{if(token===revision)status.textContent=message;}});
         if(token!==revision)return;
         lastRemote={key:norm(q)+"|"+norm(a),rows:online};
         rememberResults(q,a,online);
         render(local,online,"online");
         status.textContent=local.length||online.length?local.length+" do repertório · "+online.length+" do catálogo":"Nenhum resultado. Confira o nome/artista ou preencha manualmente.";
-      }catch(_){
+      }catch(error){
         if(token!==revision)return;
         render(local,cached,"cache");
+        if(/Aguarde alguns segundos/.test(error?.message)){status.textContent="Aguarde alguns segundos e tente novamente.";return;}
         status.textContent=local.length||cached.length?"Catálogo indisponível. Exibindo resultados salvos.":"Catálogo indisponível agora. Você ainda pode preencher a ficha manualmente.";
       }finally{clearTimeout(deadline);if(abort===controller)abort=null;}
     }
@@ -196,7 +268,7 @@
     submit.addEventListener("click",()=>schedule(true));
     return {reset(existing){cancel();queryKey="";lastRemote=null;title.value="";artist.value="";results.replaceChildren();selected.hidden=true;status.textContent="Digite o nome da música.";root.hidden=Boolean(existing);},setSelected,cancel,clearSelection(){selected.hidden=true;status.textContent="Dados alterados manualmente."}};
   }
-  const api={safeResult,safeResults,findExisting,localResults,formatDuration,spotifyLink,chartLink,selectedMetadata,attach,normalize:norm,providerName,storedResults,rememberResults};
+  const api={safeResult,safeResults,findExisting,localResults,formatDuration,spotifyLink,chartLink,selectedMetadata,attach,normalize:norm,providerName,formatApple,onlineResults,storedResults,rememberResults};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   if(typeof window!=="undefined")window.CifraCatalog=api;
 })();
