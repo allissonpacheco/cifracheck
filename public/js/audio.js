@@ -5,12 +5,7 @@ window.CifraAudio = { setSessionType(type) { if (!("audioSession" in navigator))
   const speedLevels = [0.4, 0.6, 0.8, 1.0, 1.25, 1.5, 2.0, 2.5];
   const speedStoragePrefix = "caderno_v4_stage_scroll_speed:";
   const countdownStorageKey = "cifracheck-stage-countdown";
-  const beatPositions = {
-    B1: { beats: 4, positions: [0, 1, 1.5, 2, 2.5, 3] },
-    B2: { beats: 3, positions: [0, 1, 2] },
-    B3: { beats: 4, positions: [0, 1, 1.5, 2, 3, 3.5] },
-    B4: { beats: 3, positions: [0, 0.5, 1, 1.5, 2, 2.5] }
-  };
+  const rhythmApi=window.CifraRhythm;
   const playIcon = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6z"/></svg>';
   const stopIcon = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>';
   const minusIcon = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>';
@@ -33,16 +28,6 @@ window.CifraAudio = { setSessionType(type) { if (!("audioSession" in navigator))
   let isolatedChordGeneration = 0;
   let previewGeneration = 0;
   let scrollSyncFrame = 0;
-  const guitarBufferCache = new Map();
-
-  
-function guitarDecayForFrequency(frequency) {
-    const lowE = 82.4;
-    const highE = 329.6;
-    const blend = Math.max(0, Math.min(1, (frequency - lowE) / (highE - lowE)));
-    return 3.1 - blend * 1.2;
-  }
-
   function renderGuitarStringBuffer(context, frequency, options = {}) {
     return window.CifraNylon.render(context, frequency, options.stringIndex);
   }
@@ -318,68 +303,19 @@ function guitarDecayForFrequency(frequency) {
     renderScrollControl();
   }
 
-  function stripInlineTablature(text) {
-    return String(text || "").replace(/(?:^|\s)[EADGB]\|[-0-9hbp~/\\^x()*|]+/gi, " ");
-  }
-
-  function extractChordTokens(text) {
-    const chords = extractRawChords(stripInlineTablature(text));
-    return chords.filter(chord => isValidChordToken(chord)).slice(0, 4);
-  }
-
-  function refrainChordsFromRenderedCard(card) {
-    const lines = card.querySelectorAll(".sheet-body .cif-line");
-    let inRefrain = false;
-    const chords = [];
-    for (const line of lines) {
-      const section = line.querySelector(".cif-sec");
-      if (section) {
-        inRefrain = /refr[aã]o/i.test(section.textContent);
-        continue;
-      }
-      if (!inRefrain) continue;
-      const cleaned = stripInlineTablature(line.textContent);
-      if (!line.classList.contains("cif-chord") && !isChordLine(cleaned)) continue;
-      chords.push(...extractChordTokens(cleaned));
-      if (chords.length >= 4) return chords.slice(0, 4);
-    }
-    return chords.slice(0, 4);
-  }
-
-  function refrainChordsFromRaw(song) {
-    const lines = sanitizeV3Text(song.rawText || "").split("\n");
-    let inRefrain = false;
-    const chords = [];
-    for (const line of lines) {
-      if (isSectionHeader(line)) {
-        inRefrain = /refr[aã]o/i.test(line);
-        continue;
-      }
-      if (!inRefrain) continue;
-      const cleaned = stripInlineTablature(line);
-      if (!isChordLine(cleaned)) continue;
-      chords.push(...extractRawChords(cleaned));
-      if (chords.length >= 4) break;
-    }
-    if (chords.length) return chords.slice(0, 4);
-    return lines.flatMap(line => {
-      const cleaned = stripInlineTablature(line);
-      return isChordLine(cleaned) ? extractRawChords(cleaned) : [];
-    }).slice(0, 4);
-  }
-
   function capoFromCard(card, song) {
     const badge = card.querySelector(".sheet-card-badges .s-badge:nth-child(2)");
     const match = badge && badge.textContent.match(/(\d+)/);
     return match ? Number(match[1]) : processSong(song, state.opts).capo;
   }
 
-  function previewChords(card, song, capo) {
-    const found = refrainChordsFromRenderedCard(card);
-    if (found.length >= 4) return found.map(chord => transposeChordRaw(chord, capo, false)).slice(0, 4);
-    const fallback = refrainChordsFromRaw(song);
-    if (fallback.length) return fallback.map(chord => transposeChordRaw(chord, capo, false)).slice(0, 4);
-    return found.map(chord => transposeChordRaw(chord, capo, false)).slice(0, 4);
+  // Only the exact chord shapes that the user has in the displayed chart.
+  // No invented progression or claim about the original recording's timing.
+  function previewChords(card) {
+    if (!card) return [];
+    const chords=Array.from(card.querySelectorAll(".sheet-body [data-stage-chord]"))
+      .map(node=>node.dataset.stageChord).filter(chord=>isValidChordToken(chord));
+    return chords.slice(0,4);
   }
 
   function setPreviewButton(controller, remainingSeconds) {
@@ -391,14 +327,14 @@ function guitarDecayForFrequency(frequency) {
         ? "Parar · Loop"
         : "Parar (" + Math.max(0, remainingSeconds) + "s)";
     controller.button.innerHTML = stopIcon + label;
-    controller.button.setAttribute("aria-label", "Parar prévia");
+    controller.button.setAttribute("aria-label", "Parar treino de acordes");
   }
 
   function resetPreviewButton(button) {
     if (!button || !button.isConnected) return;
     button.classList.remove("is-running");
-    button.innerHTML = playIcon + "Tocar prévia";
-    button.setAttribute("aria-label", "Tocar prévia de violão");
+    button.innerHTML = playIcon + "Treinar";
+    button.setAttribute("aria-label", "Treinar acordes da cifra com batida genérica");
   }
 
   function clearController(controller, fade) {
@@ -438,10 +374,6 @@ function guitarDecayForFrequency(frequency) {
     if (controller) clearController(controller, fade);
   }
 
-  function midiFrequency(midi) {
-    return 440 * Math.pow(2, (midi - 69) / 12);
-  }
-
   function chordPitchClasses(chord) {
     const parsed = parseChordParts(chord);
     if (!parsed) return [];
@@ -459,7 +391,7 @@ function guitarDecayForFrequency(frequency) {
     return [...new Set(intervals.map(interval => (root + interval) % 12))];
   }
 
-  function guitarNotesForChord(chord) {
+  function guitarNotesForChord(chord, capo=0) {
     const parsed = parseChordParts(chord);
     if (!parsed) return [];
     const root = NOTE_TO_SEMI[parsed.root], type = (parsed.minor ? "m" : "") + (parsed.rest || "");
@@ -467,21 +399,13 @@ function guitarDecayForFrequency(frequency) {
     const shapes = known ? [known] : (window.CifraV5Tools?.findVoicings?.(root,type,false)||[]);
     const shape = shapes[0];
     const tuning = [40,45,50,55,59,64];
-    if (shape) return shape.frets.flatMap((f,i)=>f<0?[]:[{midi:tuning[i]+f,stringIndex:i}]);
+    if (shape) return shape.frets.flatMap((f,i)=>f<0?[]:[{midi:tuning[i]+f+capo,stringIndex:i}]);
     const pitchClasses = chordPitchClasses(chord);
     if(!pitchClasses.length)return [];
     return tuning.flatMap((open,i)=>{
       const f=Array.from({length:8},(_,f)=>f).find(f=>pitchClasses.includes((open+f)%12));
-      return f===undefined?[]:[{midi:open+f,stringIndex:i}];
+      return f===undefined?[]:[{midi:open+f+capo,stringIndex:i}];
     });
-  }
-
-  function makeNoiseBuffer(context) {
-    const length = Math.ceil(context.sampleRate * 0.08);
-    const buffer = context.createBuffer(1, length, context.sampleRate);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) channel[i] = (Math.random() * 2 - 1) * (1 - i / length);
-    return buffer;
   }
 
   function trackAudioGroup(controller, sources, nodes) {
@@ -505,58 +429,12 @@ function guitarDecayForFrequency(frequency) {
     });
   }
 
-  function scheduleMutedStrum(controller, atTime) {
-    const { context, masterGain } = controller;
-    const source = context.createBufferSource();
-    const filter = context.createBiquadFilter();
-    const gain = context.createGain();
-    source.buffer = controller.noiseBuffer;
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(1450, atTime);
-    filter.Q.setValueAtTime(0.9, atTime);
-    gain.gain.setValueAtTime(0.0001, atTime);
-    gain.gain.linearRampToValueAtTime(0.12, atTime + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.0001, atTime + 0.075);
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(masterGain);
-    source.start(atTime);
-    source.stop(atTime + 0.08);
-    trackAudioGroup(controller, [source], [filter, gain]);
-  }
-
-  function scheduleStrum(controller, chord, direction, atTime) {
-    if (direction === "X") {
-      scheduleMutedStrum(controller, atTime);
-      return;
-    }
-    const { context, guitarInput } = controller;
-    const notes = guitarNotesForChord(chord);
-    if (!notes.length) return;
-    const orderedNotes = direction === "↑" ? notes.slice(2).reverse() : notes;
-    let delay = 0;
-    orderedNotes.forEach(({midi,stringIndex}, index) => {
-      if (index) {
-        delay += direction === "↑" ? 0.01 + Math.random() * 0.004 : 0.018 + Math.random() * 0.008;
-      }
-      const start = atTime + delay;
-      const source = context.createBufferSource();
-      const envelope = context.createGain();
-      const frequency = midiFrequency(midi);
-      const buffer = renderGuitarStringBuffer(context, frequency, {stringIndex});
-      const velocity = 0.9 + Math.random() * 0.2;
-      const duration = buffer.duration;
-      source.buffer = buffer;
-      envelope.gain.setValueAtTime(0.0001, start);
-      envelope.gain.linearRampToValueAtTime(0.54 * velocity, start + 0.004);
-      envelope.gain.setValueAtTime(0.54 * velocity, start + Math.max(0.005, duration - 0.035));
-      envelope.gain.linearRampToValueAtTime(0.0001, start + duration);
-      source.connect(envelope);
-      envelope.connect(guitarInput);
-      source.start(start);
-      source.stop(start + duration + 0.005);
-      trackAudioGroup(controller, [source], [envelope]);
-    });
+  function scheduleStrum(controller, chord, direction, atTime, stepSeconds=.5,accent=false,capo=0) {
+    if(direction==="·")return;
+    const notes=guitarNotesForChord(chord,capo);
+    if(!notes.length)return;
+    if(!controller.ringingStrings)controller.ringingStrings=new Map();
+    rhythmApi.scheduleBrush(controller.context,controller.guitarInput,window.CifraNylon,controller.ringingStrings,notes,direction,atTime,stepSeconds,accent,.9,(source,nodes)=>trackAudioGroup(controller,[source],nodes));
   }
 
   function scheduleMetroClick(controller, atTime, accent) {
@@ -608,6 +486,7 @@ function guitarDecayForFrequency(frequency) {
   }
 
   async function playIsolatedChord(chord, capo) {
+    window.RepertoireManager?.stopLocalPreview?.();
     stopPreview(true);
     const token = ++isolatedChordGeneration;
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -637,11 +516,10 @@ function guitarDecayForFrequency(frequency) {
         guitarInput: output.input,
         sources: [],
         nodes: [masterGain].concat(output.nodes),
-        noiseBuffer: makeNoiseBuffer(context)
+        ringingStrings: new Map()
       };
       isolatedChordSound = { ...controller, timer: 0 };
-      const concertChord = transposeChordRaw(chord, Number(capo) || 0, false);
-      scheduleStrum(controller, concertChord, "↓", at);
+      scheduleStrum(controller, chord, "↓", at,1,true,Number(capo)||0);
       isolatedChordSound.timer = window.setTimeout(() => {
         if (token === isolatedChordGeneration) stopIsolatedChord();
       }, 2900);
@@ -653,11 +531,11 @@ function guitarDecayForFrequency(frequency) {
   }
 
   function rhythmForSong(song) {
-    return RHYTHMS[song && song.rhythm] || RHYTHMS.B1;
+    return rhythmApi.get(song&&song.rhythm);
   }
 
   function previewDuration(rhythm, bpm) {
-    const bar = beatPositions[rhythm.code] || beatPositions.B1;
+    const bar = rhythmApi.meterSpec(rhythm.meter);
     const secondsPerBar = bar.beats * 60 / bpm;
     const bars = [2, 3, 4].reduce((best, candidate) =>
       Math.abs(candidate * secondsPerBar - 7.25) < Math.abs(best * secondsPerBar - 7.25) ? candidate : best, 2);
@@ -672,31 +550,32 @@ function guitarDecayForFrequency(frequency) {
     if (label && chord) label.textContent = chord;
   }
 
-  function buildPreviewStrip(card, song) {
+  function buildPreviewStrip(card, song, displaySong=song) {
     const sheet = card.querySelector(".sheet-card");
     const header = sheet && sheet.querySelector(".sheet-card-header");
     if (!sheet || !header || sheet.querySelector(".preview-strip")) return;
     const capo = capoFromCard(sheet, song);
-    const chords = previewChords(sheet, song, capo);
-    const rhythm = rhythmForSong(song);
+    const chords = previewChords(sheet);
+    const rhythm = rhythmForSong(displaySong);
     const strip = document.createElement("div");
     strip.className = "preview-strip";
     strip.dataset.songId = song.id;
     strip.dataset.capo = String(capo);
     strip.dataset.loop = "false";
     strip.dataset.metro = "false";
-    strip.innerHTML = '<button type="button" class="preview-toggle" aria-label="Tocar prévia de violão">' +
-      playIcon + 'Tocar prévia</button>' +
+    strip.title="Treino com acordes da sua cifra, um acorde por compasso; não é a gravação original";
+    strip.innerHTML = '<button type="button" class="preview-toggle" aria-label="Treinar acordes da cifra com batida genérica" title="Treino de acordes, não é a gravação original">' +
+      playIcon + 'Treinar</button>' +
       '<strong class="preview-chord">' + (chords[0] || "—") + '</strong>' +
       '<button type="button" class="preview-option" data-preview-loop aria-pressed="false" title="Repetir a progressão">Loop</button>' +
       '<button type="button" class="preview-option" data-preview-metro aria-pressed="false" title="Metrônomo sincronizado ao BPM">Metro</button>' +
-      '<div class="preview-beats" aria-label="' + rhythm.code + '">' +
-      rhythm.arrows.map((arrow, index) => '<span class="preview-beat" data-beat="' + index + '">' + arrow.sym + '</span>').join("") +
+      '<div class="preview-beats" aria-label="Exercício genérico ' + rhythm.code + '">' +
+      rhythm.steps.map((symbol, index) => '<span class="preview-beat" data-beat="' + index + '" title="'+rhythmApi.slotLabel(index,rhythm.sub)+' · '+rhythmApi.names[symbol]+'">' + symbol + '</span>').join("") +
       '</div>';
     const button = strip.querySelector(".preview-toggle");
     if (!chords.length || !song.rawText || !song.rawText.trim()) {
       button.disabled = true;
-      button.title = "Cole uma cifra com refrão para ouvir a prévia";
+      button.title = "Cole uma cifra para praticar os acordes";
       strip.querySelector(".preview-chord").textContent = "Sem cifra";
     }
     header.insertAdjacentElement("afterend", strip);
@@ -706,9 +585,9 @@ function guitarDecayForFrequency(frequency) {
     stageRoot.querySelectorAll(".stage-card").forEach(card => {
       const label = card.querySelector(".tag-id");
       const idMatch = label && label.textContent.match(/\[([^\]]+)\]/);
-      const displaySong = idMatch ? getSong(idMatch[1]) : stageSong(card);
+      const displaySong = idMatch ? getSong(idMatch[1]) : getSong(stageSongId(card));
       const song = displaySong && getMasterSong(displaySong);
-      if (song) buildPreviewStrip(card, song);
+      if (song) buildPreviewStrip(card, song, displaySong);
     });
   }
 
@@ -726,12 +605,11 @@ function guitarDecayForFrequency(frequency) {
     const chord = !controller.metronomeOnly && controller.chords.length
       ? controller.chords[measure % controller.chords.length]
       : "";
-    controller.bar.positions.forEach((position, index) => {
-      const stroke = controller.rhythm.arrows[index];
-      const atTime = measureStart + position * controller.beatSeconds;
-      if (chord && stroke) scheduleStrum(controller, chord, stroke.sym, atTime);
+    controller.slots.forEach(slot => {
+      const atTime = measureStart + slot.sec;
+      if (chord) scheduleStrum(controller,chord,slot.symbol,atTime,slot.stepSeconds,slot.accent,controller.capo);
       const delay = Math.max(0, (atTime - controller.context.currentTime) * 1000);
-      scheduleUiTimer(controller, () => activateBeat(controller.strip, index, chord), delay);
+      scheduleUiTimer(controller, () => activateBeat(controller.strip, slot.index, chord), delay);
     });
     if (controller.metro) {
       for (let beat = 0; beat < controller.bar.beats; beat++) {
@@ -805,14 +683,15 @@ function guitarDecayForFrequency(frequency) {
     const generation = previewGeneration;
     const label = card.querySelector(".tag-id");
     const match = label && label.textContent.match(/\[([^\]]+)\]/);
-    const displaySong = match && getSong(match[1]);
+    const displaySong = match ? getSong(match[1]) : getSong(stageSongId(card));
     const song = displaySong && getMasterSong(displaySong);
     if (!song) return;
     const strip = button.closest(".preview-strip");
     const capo = Number(strip.dataset.capo) || 0;
-    const chords = previewChords(card.querySelector(".sheet-card"), song, capo);
+    const chords = previewChords(card.querySelector(".sheet-card"));
     const metronomeOnly = Boolean(options.metronomeOnly);
     if (!chords.length && !metronomeOnly) return;
+    window.RepertoireManager?.stopLocalPreview?.();
 
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextConstructor) {
@@ -835,9 +714,9 @@ function guitarDecayForFrequency(frequency) {
       return;
     }
 
-    const rhythm = rhythmForSong(song);
-    const bpm = Math.max(40, Math.min(220, Number(song.bpm) || 76));
-    const bar = beatPositions[rhythm.code] || beatPositions.B1;
+    const rhythm = rhythmForSong(displaySong);
+    const bpm = Math.max(30, Math.min(300, Number(displaySong.bpm)||Number(song.bpm)||76));
+    const bar = rhythmApi.meterSpec(rhythm.meter);
     const duration = previewDuration(rhythm, bpm);
     const controller = {
       button,
@@ -849,13 +728,15 @@ function guitarDecayForFrequency(frequency) {
       sources: [],
       nodes: [],
       timers: new Set(),
-      noiseBuffer: makeNoiseBuffer(context),
+      ringingStrings: new Map(),
       startedAt: 0,
       startAt: 0,
       totalSeconds: duration.totalSeconds,
       duration,
       rhythm,
       bar,
+      capo,
+      slots: rhythmApi.slots(rhythm.steps,rhythm.sub,bpm),
       beatSeconds: 60 / bpm,
       chords,
       metro: strip.dataset.metro === "true",
@@ -902,8 +783,8 @@ function guitarDecayForFrequency(frequency) {
         return;
       }
       stopPreview(true);
-      console.warn("Falha ao tocar prévia:", error);
-      toast("Não foi possível tocar a prévia.");
+      console.warn("Falha ao iniciar treino:", error);
+      toast("Não foi possível iniciar o treino.");
     }
   }
 
@@ -998,6 +879,7 @@ function guitarDecayForFrequency(frequency) {
     });
   }, { passive: true });
 
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stopPreview(false);});
   window.addEventListener("pagehide", () => {
     stopScroll();
     stopPreview(false);

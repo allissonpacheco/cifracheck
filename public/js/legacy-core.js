@@ -194,7 +194,7 @@ function renderEditor() {
 
     <div class="controls-grid">
       <div class="field">
-        <label>Batida (B1–B4)</label>
+        <label>Levada de estudo (B1–B4)</label>
         <select id="ctrl-rhythm" ${isDup ? "disabled" : ""}>
           ${Object.values(RHYTHMS).map(r => `<option value="${r.code}" ${master.rhythm === r.code ? "selected" : ""}>${r.code} — ${r.name} (${r.short})</option>`).join("")}
         </select>
@@ -418,7 +418,7 @@ function renderFullBook() {
     ? [...usedChordsGlobal]
     : ["G","D","Em","C","C9","Am","Am7","A","A7","E","E7","Dm","F7M","B7","Bm7","D7","D9","G7","C7","C7M"];
 
-  const legendFooter = `B1: ↓ ↓ ↑ ↑ ↓ ↓   |   B2: ↓ ↑ ↑   |   B3: ↓ ↓ ↑ ↑ ↓ ↑   |   B4: ↓ ↑ X ↑ ↓ ↑`;
+  const legendFooter = Object.values(RHYTHMS).map(r => r.code + ": " + r.short).join("   |   ");
   const todayStr = new Date().toLocaleDateString("pt-BR");
 
   let html = "";
@@ -432,7 +432,7 @@ function renderFullBook() {
           <h1 class="cover-title">Caderno Sertanejo<br/>Zero Pestana</h1>
           <p class="cover-sub">
             Repertório organizado com <strong>letra + acorde alinhado na sílaba</strong>, fonte monoespaçada sem quebra automática,
-            cálculo exato de capotraste e sistema fechado de apenas <strong>4 batidas (B1–B4)</strong>.
+            cálculo exato de capotraste e quatro <strong>levadas de estudo (B1–B4)</strong> para prática, não transcrições rítmicas de gravações.
           </p>
           <div class="cover-stats">
             <div class="cover-stat-box"><div class="cover-stat-num">${new Set(state.songs.map(s=>s.track)).size}</div><div class="cover-stat-lbl">Faixas</div></div>
@@ -751,15 +751,21 @@ async function exportBackup() {
   try {
     const audioRecords = window.RepertoireManager ? await window.RepertoireManager.getAllAudio() : [];
     const audioGuides = await Promise.all(audioRecords.map(async record => ({ songId: record.songId, type: record.type || record.blob.type || "audio/webm", updatedAt: record.updatedAt || null, dataBase64: await blobToBase64(record.blob) })));
-    const backup = { version: "8.0", exportedAt: new Date().toISOString(), ...state, playlists: window.RepertoireManager ? window.RepertoireManager.getPlaylists() : [], audioGuides };
+    // Personal track clips and artwork are separate from the optional cloud-synced guides.
+    const mediaRecords = window.CifraRepertoireMedia ? await window.CifraRepertoireMedia.getAll() : [];
+    const localMedia = await Promise.all(mediaRecords.filter(record => getSong(record.songId) && record.blob && ["preview","cover"].includes(record.kind)).map(async record => ({
+      songId: record.songId, kind: record.kind, name: record.name || "", type: record.type || record.blob.type || "",
+      duration: record.duration || 0, updatedAt: record.updatedAt || null, dataBase64: await blobToBase64(record.blob)
+    })));
+    const backup = { version: "8.1", exportedAt: new Date().toISOString(), ...state, playlists: window.RepertoireManager ? window.RepertoireManager.getPlaylists() : [], audioGuides, localMedia };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
     a.download = "cifracheck-backup-" + new Date().toISOString().slice(0,10) + ".json";
     a.click(); URL.revokeObjectURL(a.href);
-    toast("Backup JSON exportado com cifras, playlists e guias de áudio locais.");
+    toast("Backup JSON exportado com cifras, playlists, guias e mídia local.");
   } catch (error) {
     console.error("Falha exportando backup:", error);
-    toast("Backup interrompido: não foi possível incluir todos os guias de áudio locais.");
+    toast("Backup interrompido: não foi possível incluir toda a mídia local.");
   }
 }
 
@@ -808,11 +814,29 @@ document.getElementById("file-import").addEventListener("change", e => {
           restoredGuides++;
         }
       }
+      let restoredMedia = 0, skippedMedia = 0;
+      if (Array.isArray(data.localMedia) && window.CifraRepertoireMedia) {
+        for (const record of data.localMedia) {
+          // A backup can be from another device or older version. Validate each entry
+          // without allowing a malformed photo/clip to abort restoration of the charts.
+          if (!record || !getSong(record.songId) || !["preview","cover"].includes(record.kind) || typeof record.dataBase64 !== "string") { skippedMedia++; continue; }
+          const max = record.kind === "cover" ? 2 * 1024 * 1024 : 12 * 1024 * 1024;
+          if (record.dataBase64.length > Math.ceil(max / 3) * 4 || (record.kind === "cover" && !["image/jpeg","image/png","image/webp"].includes(record.type)) ||
+              (record.kind === "preview" && (!Number.isFinite(Number(record.duration)) || Number(record.duration) < .5 || Number(record.duration) > 30.1))) { skippedMedia++; continue; }
+          try {
+            const binary = atob(record.dataBase64);
+            const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+            if (!bytes.length || bytes.length > max) throw Error("Mídia inválida");
+            const blob = new Blob([bytes], { type: record.type || "" });
+            await window.CifraRepertoireMedia.restore(record, blob);
+            restoredMedia++;
+          } catch (_) { skippedMedia++; }
+        }
+      }
       saveState(); renderSidebar(); renderEditor(); renderAudit();
       if (window.RepertoireManager) window.RepertoireManager.refresh();
-      toast(Array.isArray(data.audioGuides)
-        ? "Backup importado; " + restoredGuides + " guia(s) de áudio restaurado(s)."
-        : "Backup importado. Este JSON não contém guias locais de áudio.");
+      toast("Backup importado: " + restoredGuides + " guia(s), " + restoredMedia + " mídia(s) local(is) restaurada(s)." +
+        (skippedMedia ? " " + skippedMedia + " item(ns) de mídia inválido(s) ignorado(s)." : ""));
     } catch (err) {
       toast("Erro ao ler JSON de backup.");
     }

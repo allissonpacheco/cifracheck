@@ -1,0 +1,44 @@
+/* V6.1 — real media is distinct from practice audio and guides. */
+@media screen {
+  .v6-song-cover { position:relative;overflow:hidden; }
+  .v6-song-cover .v61-cover-image { position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:1;opacity:0;background:var(--surface); }
+  .v6-song-cover.has-cover .v61-cover-image { opacity:1; }
+  .v6-song-cover.has-cover>svg { opacity:0; }
+  .v6-song-cover.has-cover:before { opacity:0; }
+  .v51-preview-button.has-preview { outline:1px solid var(--accent); }
+  .v61-stage-preview { width:auto;min-height:38px;padding:7px 12px;border-radius:12px;border:1px solid var(--border-strong);background:var(--surface-elev);color:var(--accent);font:inherit;font-size:12px;font-weight:700;cursor:pointer;justify-self:start; }
+  .v61-stage-preview.is-playing { background:var(--accent-dim);border-color:var(--accent); }
+  .v61-media-dialog { padding:18px;max-height:min(88dvh,760px);overflow:auto;overscroll-behavior:contain; }
+  .v61-media-dialog .v61-media-song {display:flex;align-items:center;gap:13px;margin:14px 0;}
+  .v61-media-dialog .v61-dialog-cover {flex:0 0 64px;width:64px;height:64px;display:grid;place-items:center;border:1px solid var(--border-strong);border-radius:14px;color:var(--accent);background:linear-gradient(140deg,var(--surface-elev),var(--surface));}
+  .v61-dialog-cover>svg {width:28px;height:28px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;}
+  .v61-media-song h2 {margin:0!important;font-size:20px;line-height:1.15;}
+  .v61-media-song small {display:block;font-size:12px;color:var(--text-muted);margin-top:4px;}
+  .v61-media-section { display:grid;gap:8px;border-top:1px solid var(--border);padding:13px 0; }
+  .v61-media-section>strong { font-size:13px;color:var(--text); }
+  .v61-media-section p {margin:0;font-size:12px;line-height:1.45;}
+  .v61-media-section>.v5-action { width:100%;min-height:44px;text-decoration:none;text-align:center;display:flex;align-items:center;justify-content:center; }
+  .v61-media-section .v61-original-link { color:var(--text); }
+  .v61-media-actions {display:flex;gap:8px;flex-wrap:wrap;}
+  .v61-media-actions>.v5-action {flex:1;min-width:100px;font-size:12px;}
+  .v61-media-actions>[hidden] {display:none!important;}
+  .v61-media-actions:empty {display:none;}
+  .v61-preview-progress {width:100%;height:8px;accent-color:var(--accent);}
+  .v61-cover-source a {color:var(--accent);}
+  .v61-media-local-note {font-size:11px!important;line-height:1.4;margin:4px 0;color:var(--text-muted);}
+  .v61-media-dialog .v51-preview-status {color:var(--accent);position:sticky;bottom:0;background:var(--surface-solid);margin:0;padding:5px 0;}
+  @media(max-width:430px){.v61-media-dialog{padding:14px;margin:auto;max-height:calc(100dvh - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom));}.v61-media-dialog .v61-media-song {gap:10px;}}
+}
+@media screen {
+  .v6-song-cover.v61-portrait.has-cover::after {
+    content:"Foto";position:absolute;bottom:2px;right:2px;z-index:2;line-height:1;
+    border-radius:4px;background:#100c17dc;color:#f6efff;font-size:8px;padding:3px 4px;
+  }
+}
+@media screen {
+  .stage-card .v61-stage-media{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0;}
+  .stage-card .v61-stage-cover{width:42px;height:42px;flex:0 0 42px;border:1px solid var(--border);border-radius:10px;background:var(--surface-elev);display:grid;place-items:center;color:var(--accent);}
+  .stage-card .v61-stage-cover>svg{width:22px;height:22px;}
+  .stage-card .v61-stage-preview{min-height:42px;}
+  @media(max-width:360px){.stage-card .v61-stage-media{gap:5px;}.stage-card .v61-stage-preview{padding:5px 8px;font-size:11px;}}
+}

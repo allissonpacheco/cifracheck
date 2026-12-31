@@ -1,4 +1,4 @@
-const CLASSIC_SCRIPTS = ["./js/chords.js", "./js/legacy-core.js", "./js/nylon.js", "./js/audio.js", "./js/legacy-manager.js", "./js/legacy-navigation.js", "./js/legacy-weather.js", "./js/tuner.js", "./js/v5-tools.js"];
+const CLASSIC_SCRIPTS = ["./js/rhythm-patterns.js", "./js/chords.js", "./js/legacy-core.js", "./js/nylon.js", "./js/audio.js", "./js/repertoire-media.js", "./js/legacy-manager.js", "./js/legacy-navigation.js", "./js/legacy-weather.js", "./js/tuner.js", "./js/v5-tools.js"];
 
 function showStartupFailure(stage, error) {
   const name = error && error.name || "Error";

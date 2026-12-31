@@ -1,26 +1,150 @@
-function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveReferences = []) {
-  sampleRate *= 0.5;
-  const size = Math.floor(data.length / 2);
-  const minLag = Math.max(2, Math.floor(sampleRate / 1100));
-  const maxLag = Math.min(Math.floor(sampleRate / 55), size - 3);
+// Pitch is estimated from the periodic signal, not from the requested string.
+// The target never creates an artificial lower octave: it must have acoustic evidence.
+function mpmFrequency(data, sampleRate, peakThreshold = .9, minimumClarity = .78, octaveReferences = []) {
+  if (!data || data.length < 512 || !(sampleRate > 0)) return null;
+  const stride = Math.max(1, Math.round(sampleRate / 24000));
+  const rate = sampleRate / stride, size = Math.floor(data.length / stride);
+  const minLag = Math.max(2, Math.floor(rate / 1100));
+  const maxLag = Math.min(Math.ceil(rate / 43), Math.floor(size / 3));
   if (maxLag <= minLag + 4) return null;
-  let mean = 0; for (let i = 0; i < size; i++) mean += data[i * 2]; mean /= size;
-  const centered = new Float32Array(size); for (let i = 0; i < size; i++) centered[i] = data[i * 2] - mean;
-  const nsdf = new Float32Array(maxLag + 2);
-  for (let tau = minLag; tau <= maxLag; tau++) { let correlation = 0, energy = 0; const limit = size - tau; for (let i = 0; i < limit; i++) { const a = centered[i], b = centered[i + tau]; correlation += a * b; energy += a * a + b * b; } nsdf[tau] = energy > 1e-18 ? 2 * correlation / energy : 0; }
-  let cursor = minLag; while (cursor <= maxLag && nsdf[cursor] > 0) cursor++; while (cursor <= maxLag && nsdf[cursor] <= 0) cursor++;
-  const peaks = []; for (let tau = cursor + 1; tau < maxLag; tau++) if (nsdf[tau] >= nsdf[tau - 1] && nsdf[tau] > nsdf[tau + 1]) peaks.push(tau);
+
+  const centered = new Float64Array(size);
+  let mean = 0;
+  for (let i = 0; i < size; i++) {
+    let sum = 0;
+    for (let j = 0; j < stride; j++) sum += data[i * stride + j];
+    centered[i] = sum / stride;
+    mean += centered[i];
+  }
+  mean /= size;
+  const energies = new Float64Array(size + 1);
+  for (let i = 0; i < size; i++) {
+    centered[i] -= mean;
+    energies[i + 1] = energies[i] + centered[i] * centered[i];
+  }
+  if (energies[size] < 1e-15) return null;
+  const nsdf = new Float64Array(maxLag + 2);
+  // Normalized autocorrelation is insensitive to the natural pluck decay. A
+  // cumulative energy sum keeps the lag search on the main thread inexpensive.
+  for (let tau = 1; tau <= maxLag + 1; tau++) {
+    let correlation = 0, limit = size - tau;
+    for (let i = 0; i < limit; i++) correlation += centered[i] * centered[i + tau];
+    const energy = Math.sqrt(energies[limit] * (energies[size] - energies[tau]));
+    nsdf[tau] = energy > 1e-16 ? correlation / energy : 0;
+  }
+  let cursor = 1;
+  while (cursor < maxLag && nsdf[cursor] > 0) cursor++;
+  while (cursor < maxLag && nsdf[cursor] <= 0) cursor++;
+  const peaks = [];
+  function peakAt(tau) {
+    const left = nsdf[tau - 1], center = nsdf[tau], right = nsdf[tau + 1];
+    const denominator = left - 2 * center + right;
+    const delta = Math.abs(denominator) > 1e-12
+      ? Math.max(-.5, Math.min(.5, .5 * (left - right) / denominator)) : 0;
+    return { tau: tau + delta, frequency: rate / (tau + delta), confidence: Math.min(1, center - .25 * (left - right) * delta) };
+  }
+  for (let tau = Math.max(cursor + 1, minLag); tau <= maxLag; tau++) {
+    if (nsdf[tau] >= nsdf[tau - 1] && nsdf[tau] > nsdf[tau + 1]) peaks.push(peakAt(tau));
+  }
   if (!peaks.length) return null;
-  let globalPeak = 0; for (const tau of peaks) if (nsdf[tau] > globalPeak) globalPeak = nsdf[tau];
-  const threshold = (peakThreshold || .88) * globalPeak; let selected = peaks.find(tau => nsdf[tau] >= threshold);
-  if (!selected || nsdf[selected] < (minimumClarity || .76)) return null;
-  const selectedValue = nsdf[selected], doubled = selected * 2, selectedFrequency = sampleRate / selected;
-  const octaveMatch = octaveReferences.some(target => Math.abs(1200 * Math.log2(selectedFrequency / (2 * target))) <= 55);
-  if (octaveMatch && doubled <= maxLag) { let doublePeak = doubled; for (let offset = -2; offset <= 2; offset++) if (doubled + offset > selected && nsdf[doubled + offset] > nsdf[doublePeak]) doublePeak = doubled + offset; if (nsdf[doublePeak] >= selectedValue * .80) selected = doublePeak; }
-  const before = nsdf[selected - 1], center = nsdf[selected], after = nsdf[selected + 1], denominator = before - 2 * center + after;
-  const delta = Math.abs(denominator) > 1e-12 ? Math.max(-.5, Math.min(.5, .5 * (before - after) / denominator)) : 0;
-  const period = selected + delta, confidence = center;
-  return period > 0 && confidence >= (minimumClarity || .76) ? { frequency: sampleRate / period, confidence, tau: period } : null;
+  const best = Math.max(...peaks.map(peak => peak.confidence));
+  let selected = peaks.find(peak => peak.confidence >= Math.max(minimumClarity, peakThreshold * best));
+  if (!selected) return null;
+
+  // Hann-tapered partial power; a longer autocorrelation period is accepted
+  // only if a partial NOT belonging to the shorter period is present. This
+  // resolves strong octave/third harmonics without inventing a fundamental
+  // from a pure tone near another guitar string (in Auto or Manual).
+  const tapered = new Float64Array(size);
+  let taperedEnergy = 0;
+  for (let i = 0; i < size; i++) {
+    tapered[i] = centered[i] * .5 * (1 - Math.cos(2 * Math.PI * i / (size - 1)));
+    taperedEnergy += tapered[i] * tapered[i];
+  }
+  function powerAt(frequency) {
+    const omega = 2 * Math.PI * frequency / rate;
+    const cs = Math.cos(omega), sn = Math.sin(omega);
+    let r = 1, q = 0, real = 0, imag = 0;
+    for (let i = 0; i < size; i++) {
+      real += tapered[i] * r; imag += tapered[i] * q;
+      const next = r * cs - q * sn; q = q * cs + r * sn; r = next;
+    }
+    return real * real + imag * imag;
+  }
+  let decision = selected;
+  for (let multiple = 2; multiple <= 3; multiple++) {
+    const possible = peaks.find(peak =>
+      peak.confidence >= Math.max(minimumClarity, selected.confidence + .008) &&
+      Math.abs(peak.tau / selected.tau - multiple) < .035 * multiple);
+    if (!possible) continue;
+    // Power of harmonics unique to the hypothesized lower fundamental.
+    // Tiny leakage at an unrelated frequency must not count as evidence.
+    let unique = 0, common = 0, fundamental = 0;
+    for (let h = 1; h <= Math.min(8, Math.floor(3000 / possible.frequency)); h++) {
+      const power = powerAt(h * possible.frequency);
+      if (h % multiple) {
+        const bin = rate / size, partial = h * possible.frequency;
+        // A broad transient or low-frequency rumble is not a harmonic peak.
+        const shoulders = Math.max(powerAt(Math.max(1, partial - bin)), powerAt(partial + bin));
+        if (power > shoulders * 2.0) { unique += power; if (h === 1) fundamental = power; }
+      } else common += power;
+    }
+    if (common > 0 && fundamental / common >= .006 && unique / common >= .009 &&
+        (decision === selected || possible.confidence > decision.confidence + .012)) decision = possible;
+  }
+  selected = decision;
+
+  // Partial-local spectral interpolation refines cents without bias from the
+  // louder, slightly stretched higher harmonics of a real nylon string.
+  // A weak fundamental can still identify the period through its odd partials.
+  const base = selected.frequency, powers = [];
+  for (let h = 1; h <= Math.min(6, Math.floor(3000 / base)); h++) powers.push(powerAt(base * h));
+  const strongest = Math.max(...powers);
+  // Two strings ringing together can have a shared mathematical period at
+  // a third/fourth subharmonic, even if no such note is being played. Reject
+  // it unless there is actual low-partial support. If independent bass and
+  // treble really coincide harmonically, a single microphone cannot always
+  // disambiguate, so the interface asks the player to mute the others.
+  if (!(strongest > 1e-18) || (powers[0] < strongest * .006 &&
+      !((powers[1] || 0) >= strongest * .035 && (powers[2] || 0) >= strongest * .025))) return null;
+  const concentration = 2 * powers.reduce((a, b) => a + b, 0) / (size * Math.max(1e-18, taperedEnergy));
+  if (concentration < .28) return null;
+  // If the fundamental is measurable, prefer it; otherwise use the lowest
+  // adequately strong partial. The correlation remains the sanity bound.
+  const harmonic = powers.findIndex(p => p >= strongest * .014) + 1 || 1;
+  const f = base * harmonic, halfBin = rate / size * .45;
+  const l = Math.log(Math.max(1e-25, powerAt(f - halfBin)));
+  const c = Math.log(Math.max(1e-25, powerAt(f)));
+  const r = Math.log(Math.max(1e-25, powerAt(f + halfBin)));
+  const curvature = l - 2 * c + r;
+  const shift = curvature < -1e-10 ? .5 * (l - r) / curvature * halfBin : 0;
+  const refined = (f + shift) / harmonic;
+  const correction = Math.abs(1200 * Math.log2(refined / base));
+  const spectralWeight = harmonic === 1 && base >= 180 && correction <= 10 ? .55 : 0;
+  const frequency = Number.isFinite(refined) ? base * (refined / base) ** spectralWeight : base;
+  return { frequency, confidence: selected.confidence, tau: rate / frequency };
+}
+
+// Local signal policy: only rejected, non-periodic frames may raise the noise
+// estimate. A note played immediately after enabling the mic is not calibration noise.
+function tunerNoiseFloor(floor, rms, periodic = false, calibrating = false) {
+  if (!Number.isFinite(rms) || periodic) return floor;
+  const alpha = rms < floor ? .10 : calibrating ? .22 : .025;
+  return Math.max(.00012, Math.min(.018, floor + Math.max(-.004, Math.min(.006, rms - floor)) * alpha));
+}
+
+function tunerWindowSize(sampleRate) {
+  return Math.max(2048, Math.min(16384, Math.round(sampleRate * .105)));
+}
+
+function tunerTrackCandidate(previous, frequency, target, now, minFrames, dwell) {
+  const drift = previous ? Math.abs(1200 * Math.log2(frequency / previous.frequency)) : Infinity;
+  if (!previous || previous.target !== target || drift > 45) {
+    return { frequency, target, since: now, frames: 1, ready: false };
+  }
+  const frames = previous.frames + 1;
+  return { frequency: previous.frequency * .35 + frequency * .65, target, since: previous.since, frames,
+    ready: frames >= minFrames && now - previous.since >= dwell };
 }
 
 (() => {
@@ -99,7 +223,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     a4: Number.isFinite(Number(saved.a4)) ? Math.min(446, Math.max(432, Number(saved.a4))) : 440,
     sensitivity: ["studio", "high", "stage"].includes(saved.sensitivity) ? saved.sensitivity : "high",
     mode: saved.autoEnabled === false ? "manual" : "auto",
-    selected: null,
+    selected: Number.isInteger(saved.selectedString) && saved.selectedString >= 0 && saved.selectedString < 6 ? saved.selectedString : null,
     resumeAutoAfterManual: false,
     signal: saved.signal === true,
     tolerance: [3,5,8].includes(Number(saved.tolerance)) ? Number(saved.tolerance) : 5
@@ -120,13 +244,10 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   let workletSamplesSeen = 0;
   let analysisWindowSize = 4096;
   let lastCaptureAt = 0;
-  let noiseFloor = 0.001;
+  let noiseFloor = .00035;
   let noiseCalibrationStarted = 0;
-  let noiseSamples = [];
-  let previousRms = 0;
-  let candidatePitch = 0, candidateFrames = 0, candidateSince = 0;
+  let candidate = null;
   let referenceMuteUntil = 0;
-  let attackIgnoreUntil = 0;
   let oneEuro = { value: 0, derivative: 0, time: 0 };
   let detectedStringIndex = null;
   let pendingStringIndex = null;
@@ -145,6 +266,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   let referenceRequest = 0;
   let signalRms = 0;
   let captureEngine = "Analyser";
+  let switchToAnalyser = null;
   let watchdogTimer = 0;
   let lastWorkletFrameAt = 0;
   const confirmedStrings = new Set();
@@ -188,6 +310,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
         a4: state.a4,
         sensitivity: state.sensitivity,
         autoEnabled: state.mode === "auto",
+        selectedString: state.mode === "manual" ? state.selected : null,
         signal: state.signal,
         tolerance: state.tolerance
       }));
@@ -289,10 +412,38 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     for(const cent of [-50,-25,0,25,50]){c.textAlign=cent===-50?"left":cent===50?"right":"center";c.fillText(cent>0?"+"+cent:String(cent),w*(cent+50)/100,plotH+4)}
   }
   function updateOneEuro(value, now) {
-    if (!oneEuro.time) { oneEuro = { value, derivative: 0, time: now }; return value; } const dt = Math.max(.001, Math.min(.1, (now - oneEuro.time) / 1000)); const alpha = cutoff => 1 / (1 + (1 / (2 * Math.PI * cutoff)) / dt); const derivative = (value - oneEuro.value) / dt; oneEuro.derivative += alpha(1) * (derivative - oneEuro.derivative); const cutoff = 1.1 + .09 * Math.abs(oneEuro.derivative); oneEuro.value += alpha(cutoff) * (value - oneEuro.value); oneEuro.time = now; return oneEuro.value;
+    if (!oneEuro.time || (Math.sign(value) !== Math.sign(oneEuro.value) && Math.abs(value) > 2)) {
+      oneEuro = { value, derivative: 0, time: now }; return value;
+    }
+    const dt = Math.max(.001, Math.min(.1, (now - oneEuro.time) / 1000));
+    const alpha = cutoff => 1 / (1 + (1 / (2 * Math.PI * cutoff)) / dt);
+    const derivative = (value - oneEuro.value) / dt;
+    oneEuro.derivative += alpha(2) * (derivative - oneEuro.derivative);
+    const cutoff = 3.5 + .12 * Math.abs(oneEuro.derivative);
+    oneEuro.value += alpha(cutoff) * (value - oneEuro.value);
+    oneEuro.time = now;
+    return oneEuro.value;
   }
-  function sensitivitySettings() { return state.sensitivity === "studio" ? { minRms: .0012, clarity: .82, gate: 2.6, frames: 3 } : state.sensitivity === "stage" ? { minRms: .006, clarity: .91, gate: 4.0, frames: 5 } : { minRms: .0028, clarity: .87, gate: 3.2, frames: 4 }; }
-  function updateFilterTargets() { if (filters.length < 2) return; filters[0].frequency.value = 55; filters[1].frequency.value = 1400; }
+  function sensitivitySettings() {
+    // A narrow default gate used to discard soft, fast-decaying nylon trebles.
+    return state.sensitivity === "studio" ? { minRms: .00035, clarity: .72, gate: 1.55, frames: 3, dwell: 40 }
+      : state.sensitivity === "stage" ? { minRms: .002, clarity: .88, gate: 2.7, frames: 4, dwell: 65 }
+      : { minRms: .00065, clarity: .79, gate: 1.9, frames: 3, dwell: 45 };
+  }
+  function updateFilterTargets() {
+    if (filters.length < 2) return;
+    // Preserve the actual fundamental and enough partials to discriminate
+    // octaves. A1 in the custom tuning must not be attenuated at its target.
+    const low = state.preset === "chromatic" ? 43 : Math.min(...PRESETS[state.preset].midi.map(frequencyForMidi));
+    filters[0].frequency.value = Math.max(29, Math.min(55, low * .62));
+    filters[1].frequency.value = 1900;
+  }
+  function updateSensitivityHint() {
+    const hint = ui.sensitivity.closest("label")?.querySelector("small");
+    if (hint) hint.textContent = state.sensitivity === "studio" ? "Ambiente silencioso · cordas muito suaves"
+      : state.sensitivity === "stage" ? "Ambiente ruidoso · notas fortes"
+      : "Violão em casa · recomendado";
+  }
   function updateModeCaption() {
     const toggleLabel=ui.autoToggle.querySelector("span");if(toggleLabel)toggleLabel.textContent=state.mode==="manual"?"Manual":"Auto";
     if (!ui.modeCaption) return;
@@ -303,7 +454,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   function updateDiagnostic(force=false) {
     const now=performance.now();if(!force&&now-lastDiagnosticAt<100)return;lastDiagnosticAt=now;
     const value=Math.round(Math.min(100,Math.max(0,signalRms*2300)));
-    if(ui.diagnostic){const label=!stream?"Filtro":signalRms>0?"Sinal "+value+"%":"Ruído filtrado";if(ui.diagnostic.textContent!==label)ui.diagnostic.textContent=label;}
+    if(ui.diagnostic){const label=!stream?"Filtro":signalRms>0?"Sinal "+value+"%":"Sem nota estável";if(ui.diagnostic.textContent!==label)ui.diagnostic.textContent=label;}
     if(ui.diagnosticLevel)ui.diagnosticLevel.style.width=value+"%";
   }
   function updateReferenceLabel(active=false,index=state.selected??detectedStringIndex??[0,1,2,3,4,5].find(i=>!confirmedStrings.has(i))??0){
@@ -355,15 +506,15 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     confirmedStrings.clear();lastConfirmedIndex=null;lastConfirmedAt=0;refreshChecks();
   }
   function resetReading(message) {
-    displayTargetMidi=null;inTuneSince=0;candidatePitch=0;candidateFrames=0;candidateSince=0;lastOutOfTuneIndex=null;outOfTuneFrames=0;
+    displayTargetMidi=null;inTuneSince=0;candidate=null;lastOutOfTuneIndex=null;outOfTuneFrames=0;
     verdict("idle",stream?"Toque uma corda":"Ative o microfone","◎");
 
     ui.note.textContent = "--";
     ui.separator.hidden = true;
-    ui.frequency.textContent = state.mode==="manual"&&state.selected!==null?"Alvo "+noteForMidi(presetMidi(state.selected)):"";
+    ui.frequency.textContent = state.mode==="manual"&&state.selected!==null?frequencyForMidi(presetMidi(state.selected)).toFixed(1)+" Hz alvo":"";
     ui.cents.textContent = "--";
     ui.instruction.textContent = "";
-    ui.direction.textContent = message || (state.mode==="manual" && state.selected!==null ? "Toque a "+(6-state.selected)+"ª corda" : "Toque uma corda isolada");
+    ui.direction.textContent = message || (state.mode==="manual" && state.selected!==null ? manualTargetHint() : "Toque uma corda solta; abafe as outras");
     ui.signalState.textContent = stream ? "Microfone ativo" : "Aguardando corda";
     ui.meter.dataset.tunerState = "idle";
     latestCents = 0;
@@ -571,6 +722,10 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     referenceAnimationFrame = requestAnimationFrame(animateReferenceVibration);
   }
 
+  function manualTargetHint() {
+    const midi = presetMidi(state.selected);
+    return "Toque a " + (6 - state.selected) + "ª (" + noteForMidi(midi) + ") solta";
+  }
   function selectString(index,playIfMuted=true) {
     if(!Number.isInteger(index)||index<0||index>5)return;
     state.mode="manual";state.selected=index;
@@ -579,7 +734,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     ui.autoToggle.classList.remove("active");ui.autoToggle.setAttribute("aria-checked","false");
     markSelectedString(false);updateReferenceLabel(false,index);
     savePreferences();
-    if(stream||!playIfMuted){verdict("idle","Toque a "+(6-index)+"ª corda","◎");ui.direction.textContent="Alvo: "+noteForMidi(presetMidi(index));}
+    if(stream||!playIfMuted){verdict("idle","Toque a "+(6-index)+"ª corda","◎");ui.direction.textContent=manualTargetHint();}
     else{showTarget(index,"Som do violão de nylon");playReference(index);}
   }
 
@@ -594,6 +749,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       root.classList.remove("tuner-tuned-pulse");
     }, 650);
     if (!state.signal || !audioContext || audioContext.state !== "running") return;
+    // Do not let the optional confirmation beep be measured as another note.
+    referenceMuteUntil = Math.max(referenceMuteUntil, performance.now() + 240);
     try {
       const oscillator = audioContext.createOscillator();
       const gain = audioContext.createGain();
@@ -632,11 +789,9 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     if(!referenceSounds.size)updateReferenceLabel(false,stringIndex);
     if(displayTargetMidi!==targetMidi){displayTargetMidi=targetMidi;oneEuro={value:rawCents,derivative:0,time:0};inTuneSince=0;tunedSignaled=false;centsHistory.length=0;}
     const cents = updateOneEuro(rawCents, now); latestCents = Math.abs(cents) < .03 ? 0 : cents; frequency = frequencyForMidi(targetMidi) * Math.pow(2, cents / 1200);
-    const observed = noteForFrequency(frequency), correctOctave = Math.floor(observed.midi / 12) === Math.floor(targetMidi / 12);
-    if (state.preset !== "chromatic" && !correctOctave && Math.abs(cents) > 70) { inTuneSince = 0; tunedSignaled = false; ui.note.textContent = observed.note; ui.separator.hidden = false; ui.frequency.textContent = frequency.toFixed(1) + " Hz"; ui.cents.textContent = "--"; verdict("near","Confira a oitava","!");ui.instruction.textContent = "Confira a oitava"; ui.direction.textContent = "Harm\u00f4nico detectado; toque a corda solta"; ui.signalState.textContent = "SINAL DE HARM\u00d4NICO"; ui.meter.dataset.tunerState = "harmonic"; markDetectedString(null,false); drawTunerCanvas(now); return; }
     const tunedNow = Math.abs(cents) <= state.tolerance && Math.abs(rawCents)<=state.tolerance;
     if (tunedNow) { if (!inTuneSince) inTuneSince = now; } else { inTuneSince = 0; tunedSignaled = false; }
-    const stable = tunedNow && now - inTuneSince >= 220;
+    const stable = tunedNow && now - inTuneSince >= 145;
     const newlyConfirmed=stable&&!confirmedStrings.has(stringIndex);
     if((state.preset!=="chromatic"||state.mode==="manual")&&stable) {const added=!confirmedStrings.has(stringIndex);confirmedStrings.add(stringIndex);lastConfirmedIndex=stringIndex;lastConfirmedAt=now;if(added)refreshChecks();}
     if(confirmedStrings.has(stringIndex)&&Math.abs(rawCents)>state.tolerance+4&&Math.abs(cents)>state.tolerance+4){
@@ -644,56 +799,84 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       if(++outOfTuneFrames>=3){confirmedStrings.delete(stringIndex);refreshChecks();}
     }else{lastOutOfTuneIndex=null;outOfTuneFrames=0;}
     if (stable && !tunedSignaled) { tunedSignaled = true; if(newlyConfirmed||state.preset==="chromatic")tunedPulse(); }
-    let tunerState, instruction; if (cents <= -35) { tunerState = "flat-strong"; instruction = "Aperte bem a corda \u2191"; } else if (cents <= -10) { tunerState = "flat"; instruction = "Aperte um pouco \u2191"; } else if (cents < -3.5) { tunerState = "flat-near"; instruction = "Quase l\u00e1, suba de leve \u2191"; } else if (cents <= 3.5) { tunerState = "in-tune"; instruction = "Afinada! \u2713"; } else if (cents <= 12) { tunerState = "sharp-near"; instruction = "Quase l\u00e1, solte de leve \u2193"; } else if (cents <= 35) { tunerState = "sharp"; instruction = "Solte a corda \u2193"; } else if (cents <= 70) { tunerState = "sharp-strong"; instruction = "Solte bem a corda \u2193"; } else if (correctOctave && confidence >= .86) { tunerState = "sharp-danger"; instruction = "Afrouxe a corda agora sen\u00e3o pode quebrar! \u26a0"; } else { tunerState = "sharp-strong"; instruction = "Solte bem a corda \u2193"; }
+    let tunerState, instruction;
+    const guideCents = Math.abs(rawCents) <= state.tolerance ? cents : rawCents;
+    if (Math.abs(guideCents) <= state.tolerance) { tunerState = "checking"; instruction = "Mantenha a nota"; }
+    else if (guideCents < 0) { tunerState = Math.abs(guideCents) > 35 ? "flat-strong" : "flat"; instruction = "Aperte a corda de leve"; }
+    else { tunerState = guideCents > 35 ? "sharp-strong" : "sharp"; instruction = "Afrouxe a corda de leve"; }
     ui.note.textContent = note.note; ui.separator.hidden = false; ui.frequency.textContent = frequency.toFixed(1) + " Hz"; ui.cents.textContent = (cents > 0 ? "+" : "") + cents.toFixed(1) + " c"; ui.instruction.textContent = stable?"Afinação confirmada (±"+state.tolerance+" cents)":tunedNow?"Segure a nota por um instante":instruction;
-    ui.direction.textContent=stable?"No tom · margem ±"+state.tolerance+" cents":tunedNow?"Mantenha a nota estável":(state.mode==="auto"&&state.preset==="chromatic"?"Cromático":"Corda "+(6-stringIndex)+"ª")+" · "+(rawCents<0?"grave demais":"aguda demais");
+    ui.direction.textContent=stable?"No tom · margem ±"+state.tolerance+" cents":tunedNow?"Mantenha a nota estável":(state.mode==="auto"&&state.preset==="chromatic"?"Cromático":"Corda "+(6-stringIndex)+"ª")+" · "+(guideCents<0?"grave demais":"aguda demais");
     if(stable)verdict("tuned",state.preset==="chromatic"&&state.mode==="auto"?"AFINADA!":(6-stringIndex)+"ª CORDA AFINADA!","✓");
     else if(tunedNow)verdict("near","No centro · mantenha a nota","◎");
-    else if(rawCents<0)verdict("flat","APERTE a corda","↑");
+    else if(guideCents<0)verdict("flat","APERTE a corda","↑");
     else verdict("sharp","AFROUXE a corda","↓");
     ui.signalState.textContent = stable ? "Afinada" : "Sinal detectado"; ui.meter.dataset.tunerState = stable ? "in-tune" : tunerState==="in-tune"?"checking":tunerState; if (state.mode === "manual") markSelectedString(stable); else markDetectedString(stringIndex,stable); if (stable) ui.note.setAttribute("aria-label",note.note+", afinada"); else ui.note.removeAttribute("aria-label");
     centsHistory.push({ time: now, cents }); while (centsHistory.length && now - centsHistory[0].time > 2200) centsHistory.shift();
   }
   function processPitchFrame(frame, now) {
     if (!stream || !frame || frame.length < analysisWindowSize) return;
-    let sum=0;for(const x of frame)sum+=x*x;
-    const rms=Math.sqrt(sum/frame.length), settings=sensitivitySettings();
-    const reject=(message)=>{
-      candidatePitch=0;candidateFrames=0;candidateSince=0;inTuneSince=0;tunedSignaled=false;lastOutOfTuneIndex=null;outOfTuneFrames=0;signalRms=0;updateDiagnostic();
-      if(lastConfirmedIndex!==null && now-lastConfirmedAt<1800 && ui.verdict?.dataset.kind==="tuned")return;
-      if(now-lastPitchAt>450 && ui.note.textContent!=="--")resetReading(message||"Toque uma corda isolada");
+    let sum = 0;
+    for (const x of frame) sum += x * x;
+    const rms = Math.sqrt(sum / frame.length), settings = sensitivitySettings();
+    const reject = (message, immediate = false) => {
+      candidate = null; inTuneSince = 0; tunedSignaled = false;
+      lastOutOfTuneIndex = null; outOfTuneFrames = 0;
+      signalRms = 0; updateDiagnostic();
+      if (!immediate && lastConfirmedIndex !== null && now - lastConfirmedAt < 1600 && ui.verdict?.dataset.kind === "tuned") return;
+      if ((immediate || now - lastPitchAt > 280) && ui.note.textContent !== "--") resetReading(message);
+      if (ui.note.textContent === "--") {
+        ui.direction.textContent = message || (state.mode === "manual" && state.selected !== null ? manualTargetHint() : "Toque uma corda solta; abafe as outras");
+        if (state.mode === "manual" && state.selected !== null) verdict("idle", "Toque a " + (6 - state.selected) + "ª corda", "◎");
+      }
     };
-    if(referenceSounds.size||now<referenceMuteUntil){signalRms=0;updateDiagnostic();return;}
-    if(!noiseCalibrationStarted)noiseCalibrationStarted=now;
-    if(now-noiseCalibrationStarted<450){ui.signalState.textContent="Calibrando filtro";noiseSamples.push(rms);const sorted=noiseSamples.slice().sort((a,b)=>a-b);noiseFloor=Math.max(.00015,Math.min(.035,sorted[Math.floor((sorted.length-1)*.22)]));reject("Calibrando o ruído do ambiente");return;}
-    if(ui.signalState.textContent==="Calibrando filtro")ui.signalState.textContent="Aguardando corda";
-    const gate=Math.max(settings.minRms,noiseFloor*settings.gate);
-    if(rms<gate){
-      noiseFloor=Math.max(.00015,Math.min(.035,noiseFloor*.99+rms*.01));
-      reject();previousRms=rms;return;
+    if (referenceSounds.size || now < referenceMuteUntil) { signalRms = 0; updateDiagnostic(); return; }
+    if (!noiseCalibrationStarted) noiseCalibrationStarted = now;
+    const calibrating = now - noiseCalibrationStarted < 300;
+    const gate = Math.max(settings.minRms, noiseFloor * settings.gate);
+    if (rms < settings.minRms || rms < gate * .68) {
+      if (rms <= noiseFloor) noiseFloor = tunerNoiseFloor(noiseFloor, rms, false, calibrating);
+      if (calibrating && !candidate) ui.signalState.textContent = "Ajustando filtro";
+      reject();
+      return;
     }
-    if(previousRms>settings.minRms && rms>previousRms*2.7)attackIgnoreUntil=now+30;
-    previousRms=rms;
-    if(now<attackIgnoreUntil){reject();return;}
-    const refs=(state.mode==="manual"&&state.selected!==null?[presetMidi(state.selected)]:[]).map(frequencyForMidi);
-    const reading=mpmFrequency(frame,audioContext.sampleRate,.91,settings.clarity,refs);
-    if(!reading||reading.frequency<55||reading.frequency>1100){
-      noiseFloor=Math.max(.00015,Math.min(.035,noiseFloor*.997+Math.min(rms,.035)*.003));
-      reject("Ruído ignorado · toque uma corda");return;
+    const reading = mpmFrequency(frame, audioContext.sampleRate, .91, settings.clarity);
+    if (!reading || reading.frequency < 43 || reading.frequency > 1100) {
+      noiseFloor = tunerNoiseFloor(noiseFloor, rms, false, calibrating);
+      reject("Ruído ou nota misturada · toque uma corda");
+      return;
     }
-    if(state.preset!=="chromatic"){
-      const index=state.mode==="manual"?state.selected:nearestStringIndex(reading.frequency);
-      if(index===null||Math.abs(1200*Math.log2(reading.frequency/frequencyForMidi(presetMidi(index))))>280){reject("Toque a corda solta");return;}
+    if (rms < gate && reading.confidence < Math.min(.97, settings.clarity + .15)) {
+      reject("Sinal fraco · aproxime o microfone");
+      return;
     }
-    const drift=candidatePitch?Math.abs(1200*Math.log2(reading.frequency/candidatePitch)):Infinity;
-    if(drift>16){inTuneSince=0;tunedSignaled=false;lastOutOfTuneIndex=null;outOfTuneFrames=0;if(now-lastPitchAt>450&&ui.note.textContent!=="--"&&!(ui.verdict?.dataset.kind==="tuned"&&now-lastConfirmedAt<1800))resetReading("Sinal instável · toque uma corda isolada");candidatePitch=reading.frequency;candidateFrames=1;candidateSince=now;signalRms=0;updateDiagnostic();return;}
-    candidatePitch=(candidatePitch+reading.frequency)/2;candidateFrames++;
-    if(candidateFrames<settings.frames||now-candidateSince<75){signalRms=0;updateDiagnostic();return;}
-    lastPitchAt=now;signalRms=rms;smoothedFrequency=reading.frequency;updateDiagnostic();
-    ui.quality.textContent="Clareza "+Math.round(reading.confidence*100)+"%";
-    ui.quality.style.setProperty("--quality",Math.round(reading.confidence*100)+"%");
-    if(ui.qualityBar)ui.qualityBar.style.width=Math.round(reading.confidence*100)+"%";
-    updatePitchDisplay(reading.frequency,now,reading.confidence);
+    let target;
+    if (state.preset !== "chromatic" || state.mode === "manual") {
+      const index = state.mode === "manual" ? state.selected : nearestStringIndex(reading.frequency);
+      if (index === null) { reject("Selecione a corda"); return; }
+      const distance = Math.abs(1200 * Math.log2(reading.frequency / frequencyForMidi(presetMidi(index))));
+      if (distance > 280) {
+        // Do not recommend tightening a wrong octave or unrelated string.
+        reject(state.mode === "manual" ? manualTargetHint() + " · outra nota detectada" : "Nota fora das cordas · use o modo Manual", true);
+        ui.signalState.textContent = "Outra nota detectada";
+        return;
+      }
+      target = index;
+    } else target = noteForFrequency(reading.frequency).midi;
+
+    const next = tunerTrackCandidate(candidate, reading.frequency, target, now, settings.frames, settings.dwell);
+    if (!next.ready) {
+      if (next.frames === 1) { inTuneSince = 0; tunedSignaled = false; lastOutOfTuneIndex = null; outOfTuneFrames = 0; }
+      candidate = next;
+      // A single new frame is insufficient to change the indicated string.
+      if (ui.note.textContent === "--") ui.signalState.textContent = "Identificando a nota";
+      return;
+    }
+    candidate = next; lastPitchAt = now; signalRms = rms; smoothedFrequency = reading.frequency; updateDiagnostic();
+    const clarity = Math.round(reading.confidence * 100);
+    ui.quality.textContent = "Clareza " + clarity + "%";
+    ui.quality.style.setProperty("--quality", clarity + "%");
+    if (ui.qualityBar) ui.qualityBar.style.width = clarity + "%";
+    updatePitchDisplay(reading.frequency, now, reading.confidence);
   }
 
   function processAudioFrame(now) {
@@ -701,7 +884,10 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     animationFrame = requestAnimationFrame(processAudioFrame);
     updateStringVibration(now);
     drawTunerCanvas(now);
-    if (!analyser || now - lastCaptureAt < 20) { updateDiagnostic(); return; }
+    if (captureEngine === "Worklet" && lastWorkletFrameAt && now - lastWorkletFrameAt > 650 && switchToAnalyser) {
+      try { switchToAnalyser(); } catch (error) { console.warn("Captura interrompida:", error); }
+    }
+    if (!analyser || now - lastCaptureAt < 24) { updateDiagnostic(); return; }
     lastCaptureAt = now;
     analyser.getFloatTimeDomainData(fallbackBuffer);
     const start = Math.max(0, fallbackBuffer.length - analysisWindowSize);
@@ -768,7 +954,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; }
     if (silentGain) { silentGain.disconnect(); silentGain = null; }
     if (source) { source.disconnect(); source = null; }
-    if (analyser) { try { analyser.disconnect(); } catch (_) {} analyser = null; } filters.forEach(filter => { try { filter.disconnect(); } catch (_) {} }); filters = []; fallbackBuffer = null; workletRing = null;
+    if (analyser) { try { analyser.disconnect(); } catch (_) {} analyser = null; } filters.forEach(filter => { try { filter.disconnect(); } catch (_) {} }); filters = []; fallbackBuffer = null; workletRing = null; switchToAnalyser = null; captureEngine = "Analyser";
     releaseWakeLock();
     signalRms = 0;
     stringPaths.forEach(path => path.removeAttribute("transform"));
@@ -811,6 +997,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       fallbackBuffer = null;
       workletRing = null;
       captureEngine = "Analyser";
+      switchToAnalyser = null;
       if (audioContext && audioContext.state !== "closed") audioContext.close().catch(() => {});
       audioContext = null;
       setAudioSessionType("auto");
@@ -826,11 +1013,10 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     try {
       if ("audioSession" in navigator) {
         const configured = setAudioSessionType("play-and-record");
-        if (!configured && navigator.audioSession.type !== "play-and-record") throw new Error("Não foi possível configurar play-and-record.");
+        if (!configured && navigator.audioSession.type !== "play-and-record") console.warn("audioSession indisponível; tentando captura normal.");
       }
     } catch (error) {
-      reportError("audioSession", error);
-      return;
+      console.warn("Sem controle explícito de audioSession; tentando captura normal.", error);
     }
 
     let context = null;
@@ -850,7 +1036,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
 
     let requestedStream;
     try {
-      requestedStream = await mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      requestedStream = await mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 1 }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch (_) {
       if (token !== generation) return;
       try { requestedStream = await mediaDevices.getUserMedia({ audio: true }); }
@@ -862,8 +1048,8 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
     }
     stream = requestedStream;
     const audioTracks = typeof requestedStream.getAudioTracks === "function" ? requestedStream.getAudioTracks() : requestedStream.getTracks();
-    if (!audioTracks.some(track => track.readyState === "live" && track.enabled && !track.muted)) {
-      reportError("mediaStream", new Error("Nenhuma faixa de microfone está ativa (readyState/enabled/muted)."));
+    if (!audioTracks.some(track => track.readyState === "live" && track.enabled)) {
+      reportError("mediaStream", new Error("Nenhuma faixa de microfone está ativa (readyState/enabled)."));
       return;
     }
 
@@ -874,7 +1060,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       if (context.state !== "running") throw new Error("AudioContext permaneceu em estado " + context.state + ".");
       audioContext = context;
       const sampleRate = context.sampleRate;
-      analysisWindowSize = sampleRate >= 48000 ? 6144 : 4096;
+      analysisWindowSize = tunerWindowSize(sampleRate);
       sampleBuffer = new Float32Array(analysisWindowSize);
       source = context.createMediaStreamSource(stream);
       const highPass = context.createBiquadFilter();
@@ -897,17 +1083,19 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       captureEngine = "Worklet";
 
       const activateAnalyser = () => {
-        if (workletNode) { workletNode.port.onmessage = null; workletNode.disconnect(); workletNode = null; }
+        if (workletNode) { workletNode.port.onmessage = null; try { lowPass.disconnect(workletNode); } catch (_) {} workletNode.disconnect(); workletNode = null; }
         if (analyser) { try { analyser.disconnect(); } catch (_) {} }
         analyser = context.createAnalyser();
-        analyser.fftSize = 8192;
+        analyser.fftSize = 2 ** Math.ceil(Math.log2(analysisWindowSize));
         analyser.smoothingTimeConstant = 0;
         fallbackBuffer = new Float32Array(analyser.fftSize);
         lowPass.connect(analyser);
         analyser.connect(silentGain);
         captureEngine = "Analyser";
+        candidate = null; inTuneSince = 0;
         updateDiagnostic();
       };
+      switchToAnalyser = activateAnalyser;
 
       if (context.audioWorklet && typeof window.AudioWorkletNode === "function") {
         try {
@@ -915,8 +1103,10 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
           workletNode = new AudioWorkletNode(context, "cifracheck-tuner-capture", {
             numberOfInputs: 1,
             numberOfOutputs: 1,
+            channelCount: 1,
+            channelCountMode: "explicit",
             outputChannelCount: [1],
-            processorOptions: { frameSize: analysisWindowSize, hopSize: 1024 }
+            processorOptions: { frameSize: analysisWindowSize, hopSize: Math.round(sampleRate * .024) }
           });
           workletRing = new Float32Array(analysisWindowSize);
           workletWriteIndex = 0;
@@ -928,21 +1118,17 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
             lastWorkletFrameAt = performance.now();
             if (watchdogTimer) window.clearTimeout(watchdogTimer);
             watchdogTimer = 0;
-            let chunkEnergy = 0;
             for (let i = 0; i < chunk.length; i++) {
-              const sample = Number.isFinite(chunk[i]) ? chunk[i] : 0;
-              chunkEnergy += sample * sample;
-              workletRing[workletWriteIndex] = sample;
+              workletRing[workletWriteIndex] = Number.isFinite(chunk[i]) ? chunk[i] : 0;
               workletWriteIndex = (workletWriteIndex + 1) % analysisWindowSize;
-              workletSamplesSeen++;
             }
+            workletSamplesSeen = Math.min(analysisWindowSize, workletSamplesSeen + chunk.length);
             // Raw microphone energy is not a recognized instrument signal.
             if (workletSamplesSeen >= analysisWindowSize) {
-              const frame = new Float32Array(analysisWindowSize);
               const tail = analysisWindowSize - workletWriteIndex;
-              frame.set(workletRing.subarray(workletWriteIndex), 0);
-              if (workletWriteIndex) frame.set(workletRing.subarray(0, workletWriteIndex), tail);
-              processPitchFrame(frame, performance.now());
+              sampleBuffer.set(workletRing.subarray(workletWriteIndex), 0);
+              if (workletWriteIndex) sampleBuffer.set(workletRing.subarray(0, workletWriteIndex), tail);
+              processPitchFrame(sampleBuffer, performance.now());
             }
           };
           lowPass.connect(workletNode);
@@ -957,17 +1143,14 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
       }
 
       noiseCalibrationStarted = performance.now();
-      noiseSamples = [];
-      noiseFloor = .001;
-      candidatePitch=0;candidateFrames=0;candidateSince=0;referenceMuteUntil=0;
-      previousRms = 0;
-      attackIgnoreUntil = 0;
+      noiseFloor = .00035;
+      candidate = null; referenceMuteUntil = 0;
       oneEuro = { value: 0, derivative: 0, time: 0 };
       lastCaptureAt = 0;
       lastPitchAt = 0;
       updateMicButton(true);
       setStatus("Microfone ativo. Toque uma corda isolada para melhor precisão.", false);
-      ui.signalState.textContent = useWorklet ? "Worklet · aguardando sinal" : "Analyser · 8192 amostras";
+      ui.signalState.textContent = "Microfone ativo · toque uma corda";
       ui.meter.classList.add("is-listening");
       requestWakeLockForTuner(token);
       animationFrame = requestAnimationFrame(processAudioFrame);
@@ -1002,6 +1185,7 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   resizeTunerCanvas();
   updatePresetLabel();
   ui.sensitivity.value = state.sensitivity;
+  updateSensitivityHint();
   ui.a4Range.value = String(state.a4);
   ui.a4Output.value = state.a4.toFixed(1).replace(/\.0$/, "") + " Hz";
   ui.signalToggle.checked = state.signal;
@@ -1040,10 +1224,10 @@ function mpmFrequency(data, sampleRate, peakThreshold, minimumClarity, octaveRef
   });
   const toleranceSelect=document.getElementById("tuner-tolerance");toleranceSelect.value=String(state.tolerance);
   toleranceSelect.addEventListener("change",()=>{state.tolerance=Number(toleranceSelect.value);clearChecks();resetReading("Precisão atualizada");savePreferences();});
-  document.getElementById("tuner-recalibrate")?.addEventListener("click",()=>{noiseCalibrationStarted=0;noiseFloor=.001;noiseSamples=[];previousRms=0;resetReading("Filtro recalibrado. Aguarde um instante sem tocar.");closeTuningSheet();if(stream)ui.signalState.textContent="Calibrando filtro";});
+  document.getElementById("tuner-recalibrate")?.addEventListener("click",()=>{noiseCalibrationStarted=0;noiseFloor=.00035;candidate=null;resetReading("Filtro reiniciado · toque uma corda por vez");closeTuningSheet();if(stream)ui.signalState.textContent="Calibrando filtro";});
   document.getElementById("tuner-next-string")?.addEventListener("click",()=>{const start=(state.selected??detectedStringIndex??-1)+1;const next=Array.from({length:6},(_,i)=>(start+i)%6).find(i=>!confirmedStrings.has(i));if(next!==undefined)selectString(next,false);});
   pegs.forEach(peg=>peg.addEventListener("click",()=>selectString(Number(peg.dataset.peg))));
-  ui.sensitivity.addEventListener("change", () => { state.sensitivity = ui.sensitivity.value; savePreferences(); resetReading("Sensibilidade atualizada"); });
+  ui.sensitivity.addEventListener("change", () => { state.sensitivity = ui.sensitivity.value; updateSensitivityHint(); savePreferences(); resetReading("Sensibilidade atualizada · toque uma nota"); });
   ui.a4Range.addEventListener("input", () => {
     clearChecks();
     state.a4 = Number(ui.a4Range.value);

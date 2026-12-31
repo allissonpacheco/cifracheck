@@ -3,6 +3,7 @@
   "use strict";
   const notes = ["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
   const tuning = [40,45,50,55,59,64];
+  const rhythmApi=typeof module!=="undefined"&&module.exports?require("./rhythm-patterns.js"):window.CifraRhythm;
   const qualities = {"":[0,4,7],m:[0,3,7],"7":[0,4,7,10],"m7":[0,3,7,10],"7M":[0,4,7,11],sus2:[0,2,7],sus4:[0,5,7],dim:[0,3,6],aug:[0,4,8]};
   const mod = n => ((n%12)+12)%12;
   const clamp = (v, min, max, fallback=min) => Number.isFinite(Number(v)) ? Math.min(max,Math.max(min,Number(v))) : fallback;
@@ -72,37 +73,42 @@
   const toolIcon=id=>'<span class="v5-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg></span>';
   const toolArrow='<span class="v6-tool-arrow" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></svg></span>';
   grid.innerHTML=tools.map(([id,name,desc])=>'<button type="button" class="v5-tool-tile" data-v5-open="'+id+'"><span class="v6-tool-topline">'+toolIcon(id)+toolArrow+'</span><strong>'+name+'</strong><small>'+desc+'</small></button>').join("");
-  let timer=0, ctx=null, active=false, generation=0, scheduledNodes=new Set(), paintTimers=new Set(), step=0, nextTime=0, tapTimes=[], practiceClock=0, practiceStart=0, selection=null;
+  let timer=0, ctx=null, active=false, generation=0, scheduledNodes=new Set(), paintTimers=new Set(), step=0, nextTime=0, tapTimes=[], practiceClock=0, practiceStart=0, selection=null, rhythmOutput=null;
+  const ringingStrings=new Map();
   function stop(){
     active=false;generation++;if(timer)clearInterval(timer);timer=0;
     paintTimers.forEach(clearTimeout);paintTimers.clear();
-    scheduledNodes.forEach(n=>{try{n.stop()}catch{}});scheduledNodes.clear();
+    scheduledNodes.forEach(n=>{try{n.stop()}catch{}});scheduledNodes.clear();ringingStrings.clear();rhythmOutput=null;
     if(ctx){const old=ctx;ctx=null;old.close().catch(()=>{})}
     if(practiceClock)clearInterval(practiceClock);practiceClock=0;practiceStart=0;
     const status=$("#v5-status");if(status)status.textContent="";const hear=$("#v5-hear");if(hear)hear.textContent="Ouvir forma";
     panel.querySelectorAll(".is-playing").forEach(x=>x.classList.remove("is-playing"));
     panel.querySelectorAll("[data-v5-play]").forEach(x=>{x.textContent=x.dataset.v5Play==="practice"?"Iniciar ensaio":"Iniciar";x.setAttribute("aria-pressed","false")});
   }
-  function pulse(time,accent=false,kind="click",volume=.5){
+  // Nylon exercises use the exact same stroke scheduler as Stage.
+  function pulse(time,accent=false,kind="click",volume=.5,settings={},duration=.5,onBeat=true){
     if(!ctx||kind==="·"||volume===0)return;
-    if(kind==="↓"||kind==="↑"){
-      const frets=[0,2,2,0,0,0],order=kind==="↑"?[5,4,3,2,1,0]:[0,1,2,3,4,5];
-      order.forEach((i,j)=>{const t=time+j*.012,source=ctx.createBufferSource(),env=ctx.createGain();source.buffer=window.CifraNylon.render(ctx,440*2**((tuning[i]+frets[i]-69)/12),i);env.gain.setValueAtTime(volume*.24,t);env.gain.exponentialRampToValueAtTime(.0001,t+.32);source.connect(env).connect(ctx.destination);scheduledNodes.add(source);source.start(t);source.stop(t+.34);source.onended=()=>{scheduledNodes.delete(source);source.disconnect();env.disconnect()};});return;
+    if(settings.pattern){
+      const frets=window.CifraV5Tools?.practiceShape?.(settings.chord||"Em")||[0,2,2,0,0,0];
+      const voices=frets.flatMap((f,i)=>f<0?[]:[{midi:tuning[i]+f,stringIndex:i}]);
+      rhythmApi.scheduleBrush(ctx,rhythmOutput||ctx.destination,window.CifraNylon,ringingStrings,voices,kind,time,duration,accent,volume,(source,nodes)=>{
+        scheduledNodes.add(source);source.addEventListener("ended",()=>{scheduledNodes.delete(source);nodes.forEach(n=>{try{n.disconnect()}catch{}})},{once:true});
+      });return;
     }
     const osc=ctx.createOscillator(), env=ctx.createGain();
-    // Short percussive practice click, no repertoire reconstruction.
-    osc.type=kind==="×"?"triangle":"sine";
-    osc.frequency.setValueAtTime(kind==="↓"?390:kind==="↑"?740:accent?1250:790,time);
-    osc.frequency.exponentialRampToValueAtTime(kind==="×"?85:kind==="click"?540:140,time+.04);
-    env.gain.setValueAtTime(.0001,time);env.gain.exponentialRampToValueAtTime((accent?.72:.51)*volume+.0001,time+.005);env.gain.exponentialRampToValueAtTime(.0001,time+.065);
+    const end=time+Math.min(.067,duration*.75),attack=time+.003;
+    osc.type="triangle";osc.frequency.setValueAtTime(accent?1250:onBeat?850:640,time);
+    osc.frequency.exponentialRampToValueAtTime(accent?920:onBeat?620:480,end);
+    env.gain.setValueAtTime(.0001,time);env.gain.exponentialRampToValueAtTime((accent?.75:onBeat?.48:.26)*volume+.0001,attack);env.gain.exponentialRampToValueAtTime(.0001,end);
     osc.connect(env).connect(ctx.destination);scheduledNodes.add(osc);
     osc.onended=()=>{scheduledNodes.delete(osc);osc.disconnect();env.disconnect()};
-    osc.start(time);osc.stop(time+.075);
+    osc.start(time);osc.stop(end+.002);
   }
   function mark(index){
     panel.querySelectorAll("[data-v5-step-index]").forEach(n=>n.classList.toggle("is-playing",Number(n.dataset.v5StepIndex)===index));
   }
   async function start(getSettings,button){
+    window.RepertoireManager?.stopLocalPreview?.();
     stop();const tag=++generation;
     try{
       const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error("Áudio não disponível neste navegador.");
@@ -110,7 +116,11 @@
       ctx=new Audio();const current=ctx;await current.resume();
       if(tag!==generation)return;
       if(current.state!=="running")throw Error("Áudio bloqueado. Toque em Iniciar novamente.");
-      if(getSettings().pattern)await window.CifraNylon.prepare(current);
+      if(getSettings().pattern){
+        await window.CifraNylon.prepare(current);
+        if(tag!==generation)return;
+        rhythmOutput=current.createDynamicsCompressor();rhythmOutput.threshold.value=-20;rhythmOutput.knee.value=18;rhythmOutput.ratio.value=3;rhythmOutput.connect(current.destination);
+      }
       if(tag!==generation)return;
       active=true;const status=$("#v5-status");if(status)status.textContent="Áudio ativo • ajuste o volume do aparelho";button.textContent="Pausar";button.setAttribute("aria-pressed","true");step=0;nextTime=ctx.currentTime+.06;
       const schedule=()=>{
@@ -119,11 +129,11 @@
         const settings=getSettings();
         const duration=60/clamp(settings.bpm,30,300,90)/settings.sub;
         // When a browser throttles timers, resume at the current time, never emit a burst.
-        if(nextTime<ctx.currentTime-.1)nextTime=ctx.currentTime+.03;
+        if(nextTime<ctx.currentTime-.1){const missed=Math.floor((ctx.currentTime-nextTime)/duration)+1;step+=missed;nextTime+=missed*duration;}
         while(nextTime<ctx.currentTime+.14){
           const index=step%settings.length;const delay=Math.max(0,(nextTime-ctx.currentTime)*1000);
           const kind=settings.pattern?settings.pattern[index]:"click";
-          pulse(nextTime,index===0&&settings.accent!==false,kind,settings.volume);
+          pulse(nextTime,index===0&&settings.accent!==false,kind,settings.volume,settings,duration,index%settings.sub===0);
           const id=setTimeout(()=>{paintTimers.delete(id);if(active&&tag===generation)mark(index);},delay);paintTimers.add(id);
           step++;nextTime+=duration;
         }
@@ -143,25 +153,46 @@
     update(value); return ()=>Number(slider.value);
   }
   function metro(){
-    panel.innerHTML+=tempoControls(prefs.metroBpm||90)+ '<div class="v5-controls">'+select("v5-meter","Compasso",[[2,"2/4"],[3,"3/4"],[4,"4/4"],[5,"5/4"],[6,"6/8"],[7,"7/4"]],prefs.meter||4)+select("v5-sub","Subdivisão",[[1,"Pulso"],[2,"Colcheias"],[3,"Tercinas"],[4,"Semicolcheias"]],prefs.sub||1)+'</div><label>Volume<input id="v5-volume" type="range" min="0" max="100" value="'+(prefs.volume??70)+'"></label><div class="v5-controls"><label><input type="checkbox" id="v5-accent" '+(prefs.accent!==false?'checked':'')+'> Acentuar o primeiro pulso</label></div><div class="v5-beats" id="v5-beats"></div><button class="v5-action primary" data-v5-play="metronome" aria-pressed="false">Iniciar</button><p id="v5-status" role="status"></p>';
+    panel.innerHTML+=tempoControls(prefs.metroBpm||90)+ '<div class="v5-controls">'+select("v5-meter","Compasso",[[2,"2/4"],[3,"3/4"],[4,"4/4"],[5,"5/4"],[6,"6/8"],[7,"7/4"]],prefs.meter||4)+select("v5-sub","Subdivisão",[[1,"Pulso"]],1)+'</div><p id="v61-meter-summary"></p><label>Volume<input id="v5-volume" type="range" min="0" max="100" value="'+(prefs.volume??70)+'"></label><div class="v5-controls"><label><input type="checkbox" id="v5-accent" '+(prefs.accent!==false?'checked':'')+'> Acentuar o primeiro pulso</label></div><div class="v5-beats" id="v5-beats"></div><button class="v5-action primary" data-v5-play="metronome" aria-pressed="false">Iniciar</button><p id="v5-status" role="status"></p>';
     const bpm=bindTempo(prefs.metroBpm||90,"metroBpm");
-    const cfg=()=>({bpm:bpm(),sub:Number($("#v5-sub").value),length:Number($("#v5-meter").value)*Number($("#v5-sub").value),volume:Number($("#v5-volume").value)/100,accent:$("#v5-accent").checked});
-    function dots(){const c=cfg();$("#v5-beats").innerHTML=Array.from({length:c.length},(_,i)=>'<span class="v5-beat" data-v5-step-index="'+i+'">'+(i%c.sub===0?1+i/c.sub:"·")+'</span>').join("");prefs.meter=Number($("#v5-meter").value);prefs.sub=c.sub;prefs.volume=c.volume*100;prefs.accent=c.accent;save();}
-    ["v5-meter","v5-sub","v5-volume","v5-accent"].forEach(id=>$("#"+id).addEventListener("change",dots));dots();
+    const cfg=()=>{const p=rhythmApi.metronomePlan(Number($("#v5-meter").value),Number($("#v5-sub").value),bpm());return {bpm:bpm(),sub:p.sub,length:p.slots.length,volume:Number($("#v5-volume").value)/100,accent:$("#v5-accent").checked,plan:p}};
+    function setSub(value){const m=rhythmApi.meterSpec($("#v5-meter").value);$("#v5-sub").innerHTML=m.subdivisions.map(x=>'<option value="'+x+'">'+rhythmApi.subdivisionLabel(x,m.compound)+'</option>').join("");$("#v5-sub").value=String(m.subdivisions.includes(Number(value))?Number(value):1);}
+    function dots(){const c=cfg();$("#v5-beats").innerHTML=c.plan.slots.map((slot)=>'<span class="v5-beat" data-v5-step-index="'+slot.index+'" aria-label="'+(slot.onBeat?"Pulso "+slot.label:"Subdivisão")+'">'+(slot.onBeat?slot.label:"·")+'</span>').join("");
+      $("#v61-meter-summary").textContent=c.plan.label+" · "+c.plan.beats+" pulsos por compasso"+(c.plan.compound?" · BPM da semínima pontuada":" · BPM da semínima");
+      prefs.meter=Number($("#v5-meter").value);prefs.sub=c.sub;prefs.volume=c.volume*100;prefs.accent=c.accent;save();}
+    $("#v5-meter").addEventListener("change",()=>{stop();setSub(prefs.sub);dots()});$("#v5-sub").addEventListener("change",()=>{stop();dots()});
+    ["v5-volume","v5-accent"].forEach(id=>$("#"+id).addEventListener("change",()=>{prefs.volume=Number($("#v5-volume").value);prefs.accent=$("#v5-accent").checked;save()}));setSub(prefs.sub||1);dots();
     const b=$("[data-v5-play]");b.addEventListener("click",()=>active?stop():start(cfg,b));
   }
-  const patterns={B1:["↓","·","↓","↑","·","↑","↓","↑"],B2:["↓","·","↓","·","↓","·"],B3:["↓","·","↓","↑","↓","·","↓","↑"],B4:["↓","↑","↓","↑","↓","↑"]};
+  const patterns=rhythmApi.presets;
+  function practiceShape(chord){const known={Em:[0,2,2,0,0,0],G:[3,2,0,0,0,3],C:[-1,3,2,0,1,0],D:[-1,-1,0,2,3,2],Am:[-1,0,2,2,1,0],A:[-1,0,2,2,2,0],E:[0,2,2,1,0,0]};return known[chord]||known.Em;}
   function rhythm(){
-    let pattern=Array.isArray(prefs.pattern)&&prefs.pattern.length>=2&&prefs.pattern.length<=16?prefs.pattern.filter(x=>["↓","↑","×","·"].includes(x)):patterns.B1.slice();if(pattern.length<2)pattern=patterns.B1.slice();
-    panel.innerHTML+=tempoControls(prefs.rhythmBpm||85)+'<div class="v5-controls">'+select("v5-pattern","Padrão",Object.keys(patterns).map(k=>[k,k]).concat([["custom","Personalizado"]]),"custom")+'<button class="v5-action" id="v5-add-step">+ passo</button><button class="v5-action" id="v5-remove-step">− passo</button></div><p>Toque num passo para alternar ↓ descida, ↑ subida, × abafada e · pausa. Cada passo vale meio pulso.</p><div id="v5-rhythm-steps" class="v5-rhythm-steps"></div><button class="v5-action primary" data-v5-play="rhythm" aria-pressed="false">Iniciar</button><p id="v5-status" role="status"></p>';
+    // Preserve any previously customized local exercise, but do not silently
+    // declare its old, ambiguous step count an authentic song rhythm.
+    const oldSteps=Array.isArray(prefs.pattern)?rhythmApi.normalizeGrid(prefs.pattern):null;
+    const saved=prefs.rhythmV61||(oldSteps?{steps:oldSteps,meter:oldSteps.length===6?3:4,sub:2,preset:"custom"}:{});
+    let pattern=rhythmApi.normalizeGrid(saved.steps||patterns.B1.steps),meter=rhythmApi.meterSpec(saved.meter||4).meter,sub=Number(saved.sub)||2;
+    let preset=patterns[saved.preset]?saved.preset:"custom";if(!saved.steps)preset="B1";
+    if(!rhythmApi.meterSpec(meter).subdivisions.includes(sub))sub=1;
+    panel.innerHTML+=tempoControls(prefs.rhythmBpm||85)+'<div class="v5-controls">'+select("v5-pattern","Exercício",Object.values(patterns).map(x=>[x.code,x.code+" · "+x.name]).concat([["custom","Personalizado"]]),preset)+'</div><div class="v5-controls">'+select("v61-rhythm-meter","Compasso",[[2,"2/4"],[3,"3/4"],[4,"4/4"],[5,"5/4"],[6,"6/8"],[7,"7/4"]],meter)+select("v61-rhythm-sub","Subdivisão",[[1,"Pulso"]],sub)+select("v61-rhythm-chord","Acorde do treino",["Em","G","C","D","Am","A","E"].map(c=>[c,c]),saved.chord||"Em")+'</div><p>Batidas de treino (não são a gravação original). Toque num passo para alternar ↓ descida, ↑ subida, × abafada e · pausa. A pausa deixa soar; a abafada interrompe as cordas.</p><p id="v61-rhythm-summary"></p><div id="v5-rhythm-steps" class="v5-rhythm-steps"></div><div class="v5-controls"><button class="v5-action" id="v5-add-step">+ passo</button><button class="v5-action" id="v5-remove-step">− passo</button><button class="v5-action" id="v61-rhythm-fit">Ajustar ao compasso</button></div><label>Volume<input id="v61-rhythm-volume" type="range" min="0" max="100" value="'+(saved.volume??70)+'"></label><label><input type="checkbox" id="v61-rhythm-accent" '+(saved.accent!==false?'checked':'')+'> Acentuar o primeiro pulso</label><button class="v5-action primary" data-v5-play="rhythm" aria-pressed="false">Iniciar</button><p id="v5-status" role="status"></p>';
     const bpm=bindTempo(prefs.rhythmBpm||85,"rhythmBpm");
-    const render=()=>{$("#v5-rhythm-steps").innerHTML=pattern.map((symbol,i)=>'<button class="v5-step" data-v5-step-index="'+i+'" aria-label="Passo '+(i+1)+': '+esc(symbol)+'">'+symbol+'</button>').join("");prefs.pattern=pattern.slice();save()};
-    panel.addEventListener("click",onStep);function onStep(e){const b=e.target.closest(".v5-step");if(!b||!panel.querySelector("#v5-rhythm-steps"))return;const i=Number(b.dataset.v5StepIndex);const symbols=["↓","↑","×","·"];pattern[i]=symbols[(symbols.indexOf(pattern[i])+1)%4];$("#v5-pattern").value="custom";render();}
+    function setSub(){const spec=rhythmApi.meterSpec(meter);if(!spec.subdivisions.includes(sub))sub=spec.compound?3:2;$("#v61-rhythm-sub").innerHTML=spec.subdivisions.map(x=>'<option value="'+x+'">'+rhythmApi.subdivisionLabel(x,spec.compound)+'</option>').join("");$("#v61-rhythm-sub").value=String(sub);}
+    function persist(){prefs.rhythmV61={preset,steps:pattern.slice(),meter,sub,chord:$("#v61-rhythm-chord").value,volume:Number($("#v61-rhythm-volume").value),accent:$("#v61-rhythm-accent").checked};save();}
+    function render(){const spec=rhythmApi.meterSpec(meter),count=spec.beats*sub;$("#v61-rhythm-summary").textContent=spec.label+" · "+pattern.length+" passos · "+(pattern.length===count?"um compasso completo":(pattern.length/sub).toLocaleString("pt-BR")+" pulsos (ciclo livre)");
+      $("#v5-rhythm-steps").innerHTML=rhythmApi.slots(pattern,sub,bpm()).map(slot=>'<button class="v5-step" data-v5-step-index="'+slot.index+'" aria-label="Passo '+(slot.index+1)+', '+slot.label+': '+rhythmApi.names[slot.symbol]+'" style="display:grid;place-content:center;gap:0;line-height:1.05;min-width:44px"><small style="font-size:10px;font-weight:700;opacity:.8">'+slot.label+'</small>'+slot.symbol+'</button>').join("");$("#v5-add-step").disabled=pattern.length>=32;$("#v5-remove-step").disabled=pattern.length<=2;persist();}
+    function custom(){preset="custom";$("#v5-pattern").value=preset;}
+    function fit(){const length=rhythmApi.meterSpec(meter).beats*sub;pattern=Array.from({length},(_,i)=>pattern[i]||"·");custom();render();}
+    panel.addEventListener("click",onStep);function onStep(e){const b=e.target.closest(".v5-step");if(!b||!panel.querySelector("#v5-rhythm-steps"))return;const i=Number(b.dataset.v5StepIndex);pattern[i]=rhythmApi.symbols[(rhythmApi.symbols.indexOf(pattern[i])+1)%4];custom();render();}
     selection=()=>panel.removeEventListener("click",onStep);
-    $("#v5-pattern").addEventListener("change",e=>{if(patterns[e.target.value])pattern=patterns[e.target.value].slice();render()});
-    $("#v5-add-step").onclick=()=>{if(pattern.length<16){pattern.push("·");$("#v5-pattern").value="custom";render()}};
-    $("#v5-remove-step").onclick=()=>{if(pattern.length>2){pattern.pop();$("#v5-pattern").value="custom";render()}};render();
-    const b=$("[data-v5-play]");b.onclick=()=>active?stop():start(()=>({bpm:bpm(),sub:2,length:pattern.length,pattern,volume:.7,accent:true}),b);
+    $("#v5-pattern").addEventListener("change",e=>{stop();preset=e.target.value;if(patterns[preset]){const p=patterns[preset];pattern=p.steps.slice();meter=p.meter;sub=p.sub;$("#v61-rhythm-meter").value=String(meter);setSub();}render()});
+    $("#v61-rhythm-meter").onchange=()=>{stop();meter=Number($("#v61-rhythm-meter").value);setSub();fit()};
+    $("#v61-rhythm-sub").onchange=()=>{stop();sub=Number($("#v61-rhythm-sub").value);fit()};
+    $("#v61-rhythm-fit").onclick=()=>{stop();fit()};
+    $("#v5-add-step").onclick=()=>{stop();if(pattern.length<32){pattern.push("·");custom();render()}};
+    $("#v5-remove-step").onclick=()=>{stop();if(pattern.length>2){pattern.pop();custom();render()}};
+    ["v61-rhythm-volume","v61-rhythm-chord","v61-rhythm-accent"].forEach(id=>$("#"+id).addEventListener("change",persist));
+    setSub();render();
+    const b=$("[data-v5-play]");b.onclick=()=>active?stop():start(()=>({bpm:bpm(),sub,length:pattern.length,pattern,chord:$("#v61-rhythm-chord").value,volume:Number($("#v61-rhythm-volume").value)/100,accent:$("#v61-rhythm-accent").checked}),b);
   }
   const noteOptions=notes.map((n,i)=>[i,n]);
   function chords(){
@@ -211,5 +242,5 @@
   document.addEventListener("click",e=>{if(e.target.closest('[data-global-route="tools"]')){closePanel();return}const item=e.target.closest("[data-v5-open]");if(item){e.preventDefault();open(item.dataset.v5Open);return}if(e.target.closest("[data-v5-close]"))closePanel();});
   document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
   window.addEventListener("pagehide",stop);
-  window.CifraV5Tools={open,stop,close:closePanel,findVoicings:(root,q,noBarre)=>qualities[q]?findVoicings(root,q,noBarre):[]};
+  window.CifraV5Tools={open,stop,close:closePanel,practiceShape,findVoicings:(root,q,noBarre)=>qualities[q]?findVoicings(root,q,noBarre):[]};
 })();

@@ -24,5 +24,13 @@ test('V6: design modular e arte local carregados no shell',()=>{
  for(const file of files){assert(html.includes(file),file);assert(sw.includes(file),file);}
  const order=files.slice(0,3).map(file=>html.indexOf(file));
  assert(order[0]<order[1]&&order[1]<order[2]);
- assert(sw.includes('cifracheck-shell-v20'));assert(sw.includes('cifracheck-shell-v19'));
+ assert(sw.includes('cifracheck-shell-v21'));assert(sw.includes('cifracheck-shell-v20'));
+});
+
+test('V6.1: shared rhythm and local media modules load before dependent UI',()=>{
+ const app=fs.readFileSync(path.join(root,'js/app.js'),'utf8');
+ const sw=fs.readFileSync(path.join(root,'service-worker.js'),'utf8');
+ assert(app.indexOf('rhythm-patterns.js')<app.indexOf('chords.js'));
+ assert(app.indexOf('repertoire-media.js')<app.indexOf('legacy-manager.js'));
+ for(const asset of ['js/rhythm-patterns.js','js/repertoire-media.js','styles/v61-media.css']){assert(sw.includes(asset));assert(fs.existsSync(path.join(root,asset)));}
 });

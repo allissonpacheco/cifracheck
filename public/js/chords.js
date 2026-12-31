@@ -3,65 +3,8 @@ const INITIAL_SONGS = window.__CIFRACHECK_SONGS__;
 // ==================== 1. DADOS BASE (26 FAIXAS / 54 ENTRADAS / 49 ÚNICAS) ====================
 
 
-const RHYTHMS = {
-  B1: {
-    code: "B1",
-    name: "Balada / Sofrência",
-    short: "↓ ↓ ↑ ↑ ↓ ↓",
-    count: "1   2  e  3  e   4",
-    arrows: [
-      { sym: "↓", cls: "dn", lbl: "1" },
-      { sym: "↓", cls: "dn", lbl: "2" },
-      { sym: "↑", cls: "up", lbl: "e" },
-      { sym: "↑", cls: "up", lbl: "3" },
-      { sym: "↓", cls: "dn", lbl: "e" },
-      { sym: "↓", cls: "dn", lbl: "4" }
-    ],
-    desc: "Padrão 4/4 lento/médio (65–105 bpm). Um ciclo por acorde longo; em trocas rápidas, divida em 2 puxadas ↓ ↓."
-  },
-  B2: {
-    code: "B2",
-    name: "Guarânia (3/4)",
-    short: "↓ ↑ ↑",
-    count: "1   2   3",
-    arrows: [
-      { sym: "↓", cls: "dn", lbl: "1" },
-      { sym: "↑", cls: "up", lbl: "2" },
-      { sym: "↑", cls: "up", lbl: "3" }
-    ],
-    desc: "Valssinha sertaneja 3/4. Uso exclusivo em Boate Azul (Faixa 17A, ~98 bpm). Acentue levemente o tempo 1."
-  },
-  B3: {
-    code: "B3",
-    name: "Animada / Universitária",
-    short: "↓ ↓ ↑ ↑ ↓ ↑",
-    count: "1   2  e  3  e  4  e",
-    arrows: [
-      { sym: "↓", cls: "dn", lbl: "1" },
-      { sym: "↓", cls: "dn", lbl: "2" },
-      { sym: "↑", cls: "up", lbl: "e" },
-      { sym: "↑", cls: "up", lbl: "3" },
-      { sym: "↓", cls: "dn", lbl: "4" },
-      { sym: "↑", cls: "up", lbl: "e" }
-    ],
-    desc: "Levada pop-sertaneja para cima (112–148 bpm). Em versos calmos pode reduzir para ↓ ↓."
-  },
-  B4: {
-    code: "B4",
-    name: "Vaneira (com abafado)",
-    short: "↓ ↑ X ↑ ↓ ↑",
-    count: "1  e  2  e  3  e",
-    arrows: [
-      { sym: "↓", cls: "dn", lbl: "1" },
-      { sym: "↑", cls: "up", lbl: "e" },
-      { sym: "X", cls: "mt", lbl: "2" },
-      { sym: "↑", cls: "up", lbl: "e" },
-      { sym: "↓", cls: "dn", lbl: "3" },
-      { sym: "↑", cls: "up", lbl: "e" }
-    ],
-    desc: "Vaneirão gaúcho/sertanejo (82–124 bpm). X = batida percussiva abafando as cordas com a lateral da mão."
-  }
-};
+// B1–B4 IDs remain compatible with saved charts. The canonical practice grid is shared with playback.
+const RHYTHMS = window.CifraRhythm.legacy;
 
 // ==================== 2. DICIONÁRIO DE ACORDES ABERTOS (ZERO PESTANA) ====================
 // strings: [E6, A5, D4, G3, B2, e1] (-1 = X, 0 = O, >0 = casa)

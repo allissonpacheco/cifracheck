@@ -103,8 +103,9 @@ async function main(){
  const open=async id=>{await loc(p,'#v5-tool-grid [data-v5-open="'+id+'"]').click();await loc(p,"#v5-tool-panel").waitFor({state:"visible"})};
  const close=async()=>{await loc(p,"[data-v5-close]").click();await loc(p,"#v5-tool-grid").waitFor({state:"visible"})};
  console.log("QA: Ferramentas");
- await open("metronome");await loc(p,'[data-v5-tempo="1"]').click();assert.equal(await loc(p,"#v5-tempo").textContent(),"91");await loc(p,"#v5-meter").selectOption("3");assert.equal(await loc(p,".v5-beat").count(),3);await snap(p,"mobile-metronomo");await loc(p,'[data-v5-play="metronome"]').click();await loc(p,'[data-v5-play="metronome"][aria-pressed="true"]').waitFor();await p.waitForFunction(()=>window.__readAudioPeak()>.03,{},{timeout:5000});await loc(p,'[data-v5-play="metronome"]').click();await close();
- await open("rhythm");const steps=await loc(p,".v5-step").count();await loc(p,"#v5-add-step").click();assert.equal(await loc(p,".v5-step").count(),steps+1);const before=await loc(p,".v5-step").first().textContent();await loc(p,".v5-step").first().click();assert.notEqual(await loc(p,".v5-step").first().textContent(),before);await close();
+ await open("metronome");await loc(p,'[data-v5-tempo="1"]').click();assert.equal(await loc(p,"#v5-tempo").textContent(),"91");await loc(p,"#v5-meter").selectOption("3");assert.equal(await loc(p,".v5-beat").count(),3);await snap(p,"mobile-metronomo");await loc(p,'[data-v5-play="metronome"]').click();await loc(p,'[data-v5-play="metronome"][aria-pressed="true"]').waitFor();await p.waitForFunction(()=>window.__readAudioPeak()>.03,{},{timeout:5000});await loc(p,'[data-v5-play="metronome"]').click();
+ await loc(p,"#v5-meter").selectOption("6");await loc(p,"#v5-sub").selectOption("3");assert.equal(await loc(p,".v5-beat").count(),6);await close();
+ await open("rhythm");await loc(p,"#v5-pattern").selectOption("B2");assert.equal(await loc(p,".v5-step").count(),6);await loc(p,"#v5-pattern").selectOption("B4");assert.equal(await loc(p,".v5-step").count(),8);assert.match(await loc(p,".v5-step").allTextContents().then(x=>x.join(" ")),/×/);const steps=await loc(p,".v5-step").count();await loc(p,"#v5-add-step").click();assert.equal(await loc(p,".v5-step").count(),steps+1);const before=await loc(p,".v5-step").first().textContent();await loc(p,".v5-step").first().click();assert.notEqual(await loc(p,".v5-step").first().textContent(),before);await close();
  await open("chords");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await loc(p,"#v5-quality").selectOption("m7");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await snap(p,"mobile-acordes");await loc(p,"#v5-root").selectOption("4");await loc(p,"#v5-quality").selectOption("m");
  await loc(p,"#v5-hear").click();await p.waitForFunction(()=>window.__readAudioPeak()>.03,{},{timeout:15000});
  assert.equal(await p.evaluate(async()=>{const ctx=new AudioContext();await window.CifraNylon.prepare(ctx);const s=window.CifraNylon.render(ctx,329.6276,5);const result=s.duration>2&&s.getChannelData(0).some(x=>Math.abs(x)>.05);await ctx.close();return result}),true);await close();
@@ -130,15 +131,52 @@ async function main(){
  assert.match(await loc(p,"#tuner-progress").textContent(),/Todas as 6/);
  await snap(p,"mobile-seis-cordas");await p.evaluate(()=>window.__tunerFixture.gain.gain.value=0);await p.waitForTimeout(2100);
  assert.equal(await loc(p,'[data-tuner-string="0"]').evaluate(el=>el.classList.contains("was-tuned")),true);
- await loc(p,"#tuner-reset-checks").click();assert.match(await loc(p,"#tuner-progress").textContent(),/0 de 6/);await loc(p,"#tuner-next-string").click();assert.equal(await loc(p,"#tuner-auto-toggle").getAttribute("aria-checked"),"false");await loc(p,"#tuner-auto-toggle").click();
+ await loc(p,"#tuner-reset-checks").click();assert.match(await loc(p,"#tuner-progress").textContent(),/0 de 6/);
+ await loc(p,'[data-tuner-string="5"]').click();
+ await p.evaluate(()=>{window.__tunerFixture.osc.frequency.value=329.628*2**(-23/1200);window.__tunerFixture.gain.gain.value=.07;});
+ await p.waitForFunction(()=>document.querySelector("#tuner-verdict").dataset.kind==="flat",{}, {timeout:12000});
+ assert.equal(await loc(p,'[data-tuner-string="5"]').evaluate(el=>el.classList.contains("was-tuned")),false);
+ await p.evaluate(()=>{window.__tunerFixture.gain.gain.value=0});await p.waitForTimeout(300);
+ await p.evaluate(()=>{window.__tunerFixture.osc.frequency.value=329.628*2**(23/1200);window.__tunerFixture.gain.gain.value=.07;});
+ await p.waitForFunction(()=>document.querySelector("#tuner-verdict").dataset.kind==="sharp",{}, {timeout:12000});
+ assert.equal(await loc(p,'[data-tuner-string="5"]').evaluate(el=>el.classList.contains("was-tuned")),false);
+ await p.evaluate(()=>{window.__tunerFixture.gain.gain.value=0});await p.waitForTimeout(300);
+ await p.evaluate(()=>{window.__tunerFixture.osc.frequency.value=329.628;window.__tunerFixture.gain.gain.value=.07;});
+ await p.waitForFunction(()=>document.querySelector("#tuner-verdict").dataset.kind==="tuned",{}, {timeout:12000});
+ assert.match(await loc(p,"#tuner-verdict-text").textContent(),/1ª CORDA AFINADA/);
+ await loc(p,"#tuner-reset-checks").click();
+ await loc(p,"#tuner-next-string").click();assert.equal(await loc(p,"#tuner-auto-toggle").getAttribute("aria-checked"),"false");await loc(p,"#tuner-auto-toggle").click();
  await loc(p,"#tuner-mic-toggle").click();await p.evaluate(()=>window.__tunerFixture.context.close());
  console.log("QA: Biblioteca");
  await loc(p,'#global-nav [data-global-route="library"]').click();await loc(p,"#manager-library-view").waitFor({state:"visible"});await noHorizontalOverflow(p);await snap(p,"mobile-repertorio");await loc(p,"#manager-library-search").fill("exercicio");assert.equal(await loc(p,".manager-song-row").count(),1);assert.equal(await loc(p,"#library-result-count").textContent(),"1 música");await loc(p,'[data-library-preview="1A"]').click();await loc(p,".v51-preview-dialog").waitFor({state:"visible"});
  // Import a generated single-note exercise, not music.
  const wav=Buffer.alloc(44+24000*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(24000,24);wav.writeUInt32LE(48000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);for(let i=0;i<24000;i++)wav.writeInt16LE(Math.round(3000*Math.sin(2*Math.PI*220*i/24000)),44+i*2);
- await loc(p,'.v51-preview-dialog input[type="file"]').setInputFiles({name:"exercicio.wav",mimeType:"audio/wav",buffer:wav});await loc(p,".v51-preview-dialog").waitFor({state:"detached"});assert.equal(await p.evaluate(async()=>!!(await RepertoireManager.getAudio("1A"))),true);
+ // Existing guide must remain separate when importing a song clip.
+ await p.evaluate(bytes=>RepertoireManager.putAudio("1A",new Blob([Uint8Array.from(bytes)],{type:"audio/wav"}),"2026-01-01T00:00:00.000Z"),Array.from(wav));
+ await loc(p,'[data-preview-audio-input]').setInputFiles({name:"exercicio.wav",mimeType:"audio/wav",buffer:wav});await loc(p,".v51-preview-dialog").waitFor({state:"detached"});
+ assert.equal(await p.evaluate(async()=>!!(await CifraRepertoireMedia.getPreview("1A"))),true);
+ assert.equal(await p.evaluate(async()=>(await RepertoireManager.getAudio("1A")).updatedAt),"2026-01-01T00:00:00.000Z");
  await loc(p,'[data-library-preview="1A"]').click();await loc(p,'[data-library-preview="1A"][aria-pressed="true"]').waitFor();
+ await loc(p,'.manager-song-menu summary').first().click();await loc(p,'[data-preview-manage="1A"]').click();await loc(p,".v51-preview-dialog").waitFor({state:"visible"});
+ await loc(p,'[data-preview-cover-input]').setInputFiles({name:"capa-teste.png",mimeType:"image/png",buffer:fs.readFileSync(path.join(root,"icon-192.png"))});await loc(p,".v51-preview-dialog").waitFor({state:"detached"});
+ await loc(p,'[data-song-row="1A"] .v6-song-cover.has-cover').waitFor({state:"visible"});
+ // Backup preserves clips, covers and the old recording without conflating them.
+ const downloadWait=p.waitForEvent("download");await p.evaluate(()=>exportBackup());const backupDownload=await downloadWait;const backupBytes=fs.readFileSync(await backupDownload.path());const backup=JSON.parse(backupBytes.toString());
+ assert.equal(backup.audioGuides.filter(x=>x.songId==="1A").length,1);
+ assert.deepEqual(backup.localMedia.filter(x=>x.songId==="1A").map(x=>x.kind).sort(),["cover","preview"]);
+ await p.evaluate(async()=>{await CifraRepertoireMedia.deletePreview("1A");await CifraRepertoireMedia.deleteCover("1A");});
+ await loc(p,"#file-import").setInputFiles({name:"backup-teste.json",mimeType:"application/json",buffer:backupBytes});
+ await p.waitForFunction(async()=>!!(await CifraRepertoireMedia.getPreview("1A"))&&!!(await CifraRepertoireMedia.getCover("1A")),{}, {timeout:15000});
+ await loc(p,'[data-song-row="1A"] .v6-song-cover.has-cover').waitFor({state:"visible"});
+ // Adjust the song's study rhythm and tempo using its normal form.
+ await loc(p,'.manager-song-menu summary').first().click();await loc(p,'.manager-song-menu [data-edit-song="1A"]').click();
+ await loc(p,"#manager-song-rhythm").selectOption("B2");await loc(p,"#manager-song-bpm").fill("87");
+ await loc(p,"#manager-save-song").click();await loc(p,"#manager-library-view").waitFor({state:"visible"});
+ assert.equal(await p.evaluate(()=>state.songs.find(s=>s.id==="1A").rhythm),"B2");assert.equal(await p.evaluate(()=>state.songs.find(s=>s.id==="1A").bpm),87);
  await loc(p,'[data-open-song="1A"]').click();await loc(p,"body.manager-stage-active").waitFor();await snap(p,"mobile-palco");
+ await loc(p,'[data-stage-preview="1A"]').click();await loc(p,'[data-stage-preview="1A"][aria-pressed="true"]').waitFor();
+ await loc(p,".stage-card .preview-toggle").click();await loc(p,'[data-stage-preview="1A"][aria-pressed="false"]').waitFor();
+ await loc(p,".stage-card .preview-toggle.is-running").waitFor();await loc(p,".stage-card .preview-toggle").click();
  const bar=await loc(p,".thumb-bar").boundingBox(),nav=await loc(p,"#global-nav").boundingBox();assert(bar&&nav&&bar.y+bar.height<=nav.y,"Touch controls must not overlap floating navigation");
  await loc(p,".stage-more-menu summary").first().click();await loc(p,'[data-stage-action="v5-tuner"]').click();await loc(p,".v5-stage-return").click();await loc(p,"body.manager-stage-active").waitFor();
  await loc(p,'#global-nav [data-global-route="playlists"]').click();await loc(p,"#manager-playlists-view").waitFor({state:"visible"});await noHorizontalOverflow(p);await snap(p,"mobile-playlists");
@@ -165,21 +203,21 @@ async function main(){
  // Service worker test: use only the disposable local fixture, no external accounts.
  const off=await newPage({width:390,height:844},true);
  await off.page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await off.page.waitForFunction(()=>!document.getElementById("cifra-startup"));
- const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v20"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);assert(await off.page.evaluate(async()=>{const cache=await caches.open("cifracheck-shell-v20");return Boolean(await cache.match("/studio-hero.webp"))&&Boolean(await cache.match("/styles/v6-shell.css"))}));await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
+ const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v21"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);assert(await off.page.evaluate(async()=>{const cache=await caches.open("cifracheck-shell-v21");return Boolean(await cache.match("/studio-hero.webp"))&&Boolean(await cache.match("/styles/v6-shell.css"))}));await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
  await off.page.evaluate(()=>localStorage.setItem("v52-test-preserve","intacto"));
  await off.context.setOffline(true);await off.page.reload();await off.page.waitForFunction(()=>!!window.CifraV5Tools);
  await loc(off.page,'#global-nav [data-global-route="tools"]').click();assert.equal(await loc(off.page,".v5-tool-tile").count(),8);assert.equal(await off.page.evaluate(()=>localStorage.getItem("v52-test-preserve")),"intacto");
  await off.context.close();
- console.log("QA: Atualização V5.4");
+ console.log("QA: Atualização V6");
  // Actual previous release upgrade under one disposable browser profile.
- // Git fetch-depth retains V5.4. Copy only software assets, NOT its music catalog.
- const baseline="d1eb963def4db724c6cce658bba23faa38d93412";
+ // Git fetch-depth retains V6. Copy only software assets, NOT its music catalog.
+ const baseline="e686e61ac4251c7eb9408c2820772b121b1ccbc9";
  let baselineAssets;
  try{
    baselineAssets=execFileSync("git",["ls-tree","-r","--name-only",baseline,"public"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim().split("\n").filter(f=>f&&!f.startsWith("public/data/"));
- }catch(e){if(process.env.CI)throw Error("V5.4 baseline unavailable: upgrade regression cannot run");}
+ }catch(e){if(process.env.CI)throw Error("V6 baseline unavailable: upgrade regression cannot run");}
  if(baselineAssets?.length){
-   legacyRoot=fs.mkdtempSync(path.join(os.tmpdir(),"cifra-check-v54-"));
+   legacyRoot=fs.mkdtempSync(path.join(os.tmpdir(),"cifra-check-v6-"));
    fs.cpSync(root,legacyRoot,{recursive:true});
    for(const file of baselineAssets){
      const target=path.join(legacyRoot,file.slice("public/".length));fs.mkdirSync(path.dirname(target),{recursive:true});
@@ -189,20 +227,23 @@ async function main(){
    const upgrade=await newPage({width:390,height:844},true);const up=upgrade.page;
    await up.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await up.reload();
    await up.waitForFunction(()=>!!navigator.serviceWorker.controller&&!document.getElementById("cifra-startup"));
-   await snap(up,"mobile-inicio-v54");
-   await up.evaluate(()=>{state.songs[0].favorite=true;saveState();});
+   await snap(up,"mobile-inicio-v6");
+   await up.evaluate(async()=>{state.songs[0].favorite=true;saveState();await RepertoireManager.putAudio("1A",new Blob([new Uint8Array([1,2,3,4])],{type:"audio/wav"}),"2026-01-01T00:00:00.000Z");});
    await up.waitForTimeout(1100);
    assert.equal(await up.evaluate(()=>state.songs[0].favorite),true);
+   await up.evaluate(async()=>{const old=await caches.open("cifracheck-shell-v20");await old.delete("/studio-hero.webp");});
    servedRoot=root;denyHero=true;
    await up.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await new Promise((resolve,reject)=>{
-      const timeout=setTimeout(()=>reject(Error("V6 service worker did not take control")),20000);
+      const timeout=setTimeout(()=>reject(Error("V6.1 service worker did not take control")),20000);
       navigator.serviceWorker.addEventListener("controllerchange",()=>{clearTimeout(timeout);resolve()},{once:true});
       registration.update().catch(reject);
    });});
    await up.reload();await loc(up,"#home-stat-favorites").waitFor({state:"visible"});
    await up.waitForFunction(()=>!document.getElementById("cifra-startup"));
    assert.equal(await loc(up,"#home-stat-favorites").textContent(),"1");
-   assert.equal(await up.evaluate(async()=>{const names=await caches.keys();const c=await caches.open("cifracheck-shell-v20");return names.includes("cifracheck-shell-v19")&&!(await c.match("/studio-hero.webp"))&&!!(await c.match("/styles/v6-shell.css"));}),true);
+   assert.equal(await up.evaluate(async()=>(await RepertoireManager.getAudio("1A")).updatedAt),"2026-01-01T00:00:00.000Z");
+   assert.equal(await up.evaluate(async()=>await CifraRepertoireMedia.getPreview("1A")),null);
+   assert.equal(await up.evaluate(async()=>{const names=await caches.keys();const c=await caches.open("cifracheck-shell-v21");return names.includes("cifracheck-shell-v20")&&!(await c.match("/studio-hero.webp"))&&!!(await c.match("/styles/v6-shell.css"));}),true);
    await upgrade.context.setOffline(true);await up.reload();
    await up.waitForFunction(()=>!document.getElementById("cifra-startup"));
    assert.equal(await loc(up,"#home-stat-favorites").textContent(),"1");
