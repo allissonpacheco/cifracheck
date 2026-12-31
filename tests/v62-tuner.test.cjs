@@ -14,6 +14,8 @@ test("V6.2 diferencia microfone aberto, amostras vazias, mudo e contexto interro
   const live = { contextState:"running", trackState:"live", muted:false, enabled:true, elapsed:200 };
   assert.equal(detector.tunerCaptureState(live),"waiting");
   assert.equal(detector.tunerCaptureState({...live,elapsed:1700,clockAge:10,frameAge:20,signalAge:1700}),"no-frames");
+  assert.equal(detector.tunerCaptureState({...live,elapsed:3000,clockAge:10,frameAge:20,signalAge:2100,healthySignal:true}),"waiting");
+  assert.equal(detector.tunerCaptureState({...live,elapsed:3000,clockAge:10,frameAge:750,signalAge:2100,healthySignal:true}),"no-frames");
   assert.equal(detector.tunerCaptureState({...live,contextState:"interrupted"}),"interrupted");
   assert.equal(detector.tunerCaptureState({...live,elapsed:1300,clockAge:1100}),"interrupted");
   assert.equal(detector.tunerCaptureState({...live,muted:true}),"muted");
@@ -134,6 +136,11 @@ test("V6.2 UI: captura ligada sem sinal, frequência alvo, outra corda, aguda fr
   app.setTone(329.6276,.0012);app.ticks(25);
   assert.equal(app.verdict(),"tuned");
   assert.equal(app.buttons[5].classList.contains("was-tuned"),true);
+  app.setTone(null,0);app.ticks(100);
+  assert.equal(app.state(),"waiting");
+  assert.equal(app.get("tuner-restart-mic").hidden,true);
+  app.setTone(329.6276,.0012);app.ticks(25);
+  assert.equal(app.verdict(),"tuned");
   const firstContext=app.context.id,firstTrack=app.track;
   app.setTone(null,0);
   await app.restart();

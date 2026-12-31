@@ -1,0 +1,569 @@
+/* V6.3 — Kirei / 夜の調べ.
+   The scene is part of the instrument, not wallpaper inside a dashboard.
+   In-screen frosted material is reserved for the meter and touch controls.
+   All pitch and capture state is still provided by tuner.js. */
+@media screen {
+  body.manager-home-active.manager-tuner-active #app-home-screen {
+    padding-top:calc(65px + env(safe-area-inset-top));
+    padding-bottom:calc(88px + env(safe-area-inset-bottom));
+    overflow-y:auto;
+    overscroll-behavior-y:contain;
+  }
+  body:not(.theme-paper):not(.theme-sun).manager-home-active.manager-tuner-active #app-home-screen {
+    background-color:#091421;
+    background-image:
+      linear-gradient(180deg,#07132256 0%,#0713220c 22%,#07132210 70%,#08152252 100%),
+      url("../tuner-kirei.webp");
+    background-position:center, 58% center;
+    background-size:cover;
+    background-repeat:no-repeat;
+  }
+  #manager-tuner-view {
+    --kirei-ink:#f4fdff;
+    --kirei-muted:#cbdee7;
+    --kirei-light:#bceaf5;
+    --kirei-mint:#b1ffe3;
+    --kirei-warm:#ffe6b0;
+    --kirei-rose:#ffc3db;
+    --kirei-line:#cdf5ff47;
+    --kirei-line-bright:#e2f7ff85;
+    --kirei-glass:linear-gradient(150deg,#9fcae74d 0%,#28415e60 34%,#1a2b4290 100%);
+    --kirei-meter-glass:linear-gradient(154deg,#9fc3e14a 0%,#29456350 35%,#1222358c 100%);
+    --kirei-glass-quiet:#17334874;
+    --kirei-glint:#e8f4ff7f;
+    --kirei-shadow:0 10px 30px #050c1966, inset 0 1px 0 #e4f5ff3b, inset 0 -1px 0 #6d8caf2b;
+    --kirei-bright-shadow:0 4px 18px #8bcafc40, inset 0 1px 1px #fffc;
+    --v62-muted:var(--kirei-muted);
+    --v62-ink:var(--kirei-ink);
+    --v62-mint:var(--kirei-mint);
+    --v62-gold:var(--kirei-warm);
+    --v62-rose:var(--kirei-rose);
+    --v62-lilac:var(--kirei-light);
+    --v62-needle:var(--kirei-light);
+    color:var(--kirei-ink);
+  }
+  :is(body.theme-paper,body.theme-sun) #manager-tuner-view {
+    --kirei-ink:#202e45;
+    --kirei-muted:#485b70;
+    --kirei-light:#345d7e;
+    --kirei-mint:#147454;
+    --kirei-warm:#8f5910;
+    --kirei-rose:#9e365d;
+    --kirei-line:#748caa47;
+    --kirei-line-bright:#647d9e85;
+    --kirei-glass:linear-gradient(145deg,#fffF,#e6edf5ba);
+    --kirei-meter-glass:linear-gradient(156deg,#fffF,#ebf3f8ed 100%);
+    --kirei-glass-quiet:#e1eaf1d9;
+    --kirei-glint:#fff;
+    --kirei-shadow:0 10px 30px #33496515,inset 0 1px 0 #fff;
+    --kirei-bright-shadow:0 4px 14px #7299b02b,inset 0 1px 1px #fff;
+  }
+  #manager-tuner-view .tuner-screen {
+    display:flex;
+    flex-direction:column;
+    width:min(100%,660px);
+    gap:6px;
+    padding:0 0 5px;
+    margin:0 auto;
+  }
+  #manager-tuner-view .tuner-header {gap:8px;min-height:44px;margin:0}
+  #manager-tuner-view :is(.tuner-tuning-select,.tuner-auto-toggle) {
+    min-height:44px;height:44px;
+    color:var(--kirei-ink);
+    background:var(--kirei-glass);
+    border:1px solid var(--kirei-line);
+    border-radius:999px;
+    box-shadow:inset 0 1px 0 #ecf5ff45,0 3px 12px #07152330;
+  }
+  #manager-tuner-view .tuner-tuning-select {font-weight:700;padding-inline:12px}
+  #manager-tuner-view .tuner-auto-toggle.active {background:var(--kirei-glass);border-color:var(--kirei-line-bright);color:var(--kirei-light)}
+  #manager-tuner-view .tuner-auto-toggle.active i {background:var(--kirei-light)}
+  #manager-tuner-view .tuner-auto-toggle.active i::after {background:#122b40}
+  #manager-tuner-view :is(.tuner-tuning-select,.tuner-auto-toggle) .ui-icon {color:var(--kirei-light)}
+
+  /* One lens: scale, detected note, target, verdict, and history. No boxes
+     around sub-readouts. The actual note, not the target, owns the center. */
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-meter-panel,
+  #manager-tuner-view .tuner-meter-panel {
+    --tuner-tone:var(--kirei-light);
+    position:relative; isolation:isolate;
+    display:flex!important;
+    flex-direction:column;
+    flex:0 0 auto;
+    width:100%;max-width:none;
+    gap:3px;
+    padding:10px 12px;
+    margin:0;
+    border:1px solid var(--kirei-line-bright)!important;
+    border-radius:30px!important;
+    background:var(--kirei-meter-glass)!important;
+    box-shadow:var(--kirei-shadow)!important;
+    backdrop-filter:blur(5px) saturate(115%);
+    -webkit-backdrop-filter:blur(5px) saturate(115%);
+    outline:none!important;
+    color:var(--kirei-ink);
+  }
+  #manager-tuner-view .tuner-meter-panel::before {
+    inset:0;
+    border-radius:inherit;
+    background:radial-gradient(ellipse at 18% -18%,#e0f6ff45 0%,transparent 44%),
+      radial-gradient(ellipse at 100% 92%,#ecb6fa20,transparent 54%);
+    opacity:1;
+    z-index:-1;
+  }
+  #manager-tuner-view .tuner-meter-panel::after {
+    content:"";
+    position:absolute;
+    top:0;left:12%;right:12%;
+    height:1px;
+    background:linear-gradient(90deg,transparent,var(--kirei-glint) 28%,#fff9 52%,transparent);
+    pointer-events:none;
+  }
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-meter-panel[data-tuner-state="in-tune"],
+  #manager-tuner-view .tuner-meter-panel[data-tuner-state="in-tune"] {
+    background:var(--kirei-meter-glass)!important;
+    border-color:var(--kirei-mint)!important;
+    box-shadow:0 0 24px #b1ffe323,var(--kirei-shadow)!important;
+  }
+  #manager-tuner-view .tuner-meter-topline {
+    min-height:21px;
+    align-items:center;
+    gap:6px;
+    padding-inline:1px;
+  }
+  #manager-tuner-view .v62-capture-pill {
+    color:var(--kirei-muted);
+    font-size:11px;
+    min-height:21px;
+    font-weight:650;
+  }
+  #manager-tuner-view .tuner-meter-live-dot {
+    width:7px;height:7px;min-width:7px;flex-basis:7px;
+    background:currentColor;
+    box-shadow:0 0 0 3px #d7eaff20!important;
+  }
+  #manager-tuner-view .v62-input-pill {
+    padding:2px 0;
+    border:0;
+    background:none;
+    color:var(--kirei-muted);
+    max-width:none;
+    min-width:55px;
+    font-size:11px;
+    gap:4px;
+  }
+  #manager-tuner-view .v62-input-pill .ui-icon {width:16px;height:16px;color:var(--kirei-light)}
+
+  .v63-tuning-face {
+    position:relative;
+    height:128px;
+    min-height:128px;
+    isolation:isolate;
+  }
+  #manager-tuner-view .v62-gauge {
+    position:absolute;
+    inset:0 0 auto;
+    height:104px;
+    min-height:104px;
+    margin:0;
+    border:0;
+    border-radius:0;
+    background:none;
+    overflow:visible;
+    z-index:0;
+  }
+  #manager-tuner-view .v62-gauge-dial {height:100%;width:100%;overflow:visible}
+  #manager-tuner-view .v62-gauge-track {stroke:#e1f7ff16;stroke-width:10}
+  :is(body.theme-paper,body.theme-sun) #manager-tuner-view .v62-gauge-track {stroke:#7493b12b}
+  #manager-tuner-view .v62-gauge-light {stroke-width:2.2;opacity:1;filter:drop-shadow(0 0 3px #d6eaff52)}
+  #manager-tuner-view .v62-gauge-center {stroke:var(--kirei-mint);stroke-width:5;opacity:.94;filter:drop-shadow(0 0 3px #c6ffee66)}
+  #manager-tuner-view .v62-gauge-tick {stroke:var(--kirei-muted);stroke-width:.85;opacity:.72;}
+  #manager-tuner-view .v62-gauge-major {stroke-width:1.5;opacity:1}
+  #manager-tuner-view .v62-gauge-zero {stroke:var(--kirei-mint);stroke-width:2.1}
+  #manager-tuner-view .v62-gauge-pointer {
+    filter:drop-shadow(0 0 3px currentColor);
+    transition:transform 125ms cubic-bezier(.2,.7,.3,1),opacity 150ms ease;
+  }
+  #manager-tuner-view .v62-gauge-labels {
+    position:absolute; inset:5px 3px auto;
+    color:var(--kirei-muted);
+    font-size:10px;
+    font-weight:650;
+  }
+  #manager-tuner-view .v62-gauge-labels span {display:grid;gap:1px}
+  #manager-tuner-view .v62-gauge-labels b {
+    color:var(--kirei-light);
+    font-size:9px;
+    font-weight:700;
+    letter-spacing:.025em;
+    text-transform:none;
+  }
+  #manager-tuner-view .tuner-readout {
+    position:absolute;
+    display:grid;
+    inset:34px 3px 0;
+    grid-template-columns:minmax(0,1fr) minmax(90px,1.35fr) minmax(0,1fr);
+    grid-template-rows:1fr;
+    min-height:0;
+    gap:4px;
+    padding:0;
+    align-items:end;
+    overflow:visible;
+    z-index:1;
+  }
+  #manager-tuner-view .tuner-note-line {
+    grid-column:2;
+    grid-row:1;
+    align-self:center;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    min-width:0;
+    gap:2px;
+    margin-top:0;
+  }
+  #manager-tuner-view .v62-readout-label {
+    color:var(--kirei-muted);
+    font-size:9px;
+    font-weight:650;
+    text-transform:none;
+    letter-spacing:.03em;
+  }
+  #manager-tuner-view .tuner-note-line .v62-readout-label {
+    order:2;
+    font-size:10px;
+    letter-spacing:.085em;
+    text-transform:uppercase;
+    color:var(--kirei-muted);
+    margin-top:0;
+  }
+  #manager-tuner-view #tuner-note {
+    order:1;
+    display:block;
+    color:var(--kirei-ink);
+    font-weight:760;
+    line-height:.87;
+    font-size:clamp(42px,12vw,58px);
+    letter-spacing:-.075em;
+    font-variant-numeric:tabular-nums;
+    text-shadow:0 1px 15px #b7e8ff45;
+  }
+  #manager-tuner-view #tuner-frequency {
+    order:3;
+    font-size:11px;
+    font-weight:600;
+    color:var(--kirei-muted);
+    line-height:1.1;
+  }
+  #manager-tuner-view .v62-cents-readout {
+    grid-column:1;
+    grid-row:1;
+    align-self:end;
+    justify-items:start;
+    gap:2px;
+    padding-bottom:0;
+    min-width:0;
+  }
+  #manager-tuner-view .v62-cents-readout .v62-readout-label {font-size:9px}
+  #manager-tuner-view .tuner-cents-pill {
+    display:block;width:auto;min-width:0;
+    padding:0;
+    color:var(--kirei-ink);
+    font-size:15px;
+    font-weight:760;
+    background:none;
+    border:0;
+    border-radius:0;
+    line-height:1.15;
+    box-shadow:none;
+    text-align:left;
+  }
+  #manager-tuner-view .tuner-readout-detail {
+    grid-column:3;
+    grid-row:1;
+    align-self:end;
+    display:grid;
+    justify-items:end;
+    align-items:end;
+    gap:1px;
+    text-align:right;
+  }
+  #manager-tuner-view #tuner-target-note {font-size:20px;font-weight:700;color:var(--kirei-light);line-height:1.05;letter-spacing:-.04em}
+  #manager-tuner-view #tuner-target-frequency {font-size:10px;font-weight:650;color:var(--kirei-muted)}
+  #manager-tuner-view .tuner-meter-panel[data-tuner-state="in-tune"] :is(#tuner-note,#tuner-cents,#tuner-target-note) {color:var(--kirei-mint)}
+  #manager-tuner-view .tuner-meter-panel[data-tuner-state="in-tune"] #tuner-note {text-shadow:0 0 20px #b1ffe34c}
+
+  /* The verdict is free-standing, not a dark block. A short trace remains
+     available below it with no enclosing secondary subpanel. */
+  #manager-tuner-view .tuner-verdict {
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    min-height:26px;
+    padding:3px 1px;
+    margin:1px 0 0;
+    border:0;
+    border-radius:0;
+    gap:6px;
+    color:var(--kirei-ink);
+    background:none;
+    box-shadow:none;
+    font-size:13px;
+    line-height:1.1;
+  }
+  #manager-tuner-view #tuner-verdict-symbol {font-size:17px;line-height:1}
+  #manager-tuner-view #tuner-verdict-text {font-weight:760;letter-spacing:.015em}
+  #manager-tuner-view .tuner-verdict[data-kind="tuned"] {color:var(--kirei-mint);background:none;border:0}
+  #manager-tuner-view .tuner-verdict:is([data-kind="flat"],[data-kind="sharp"]) {color:var(--kirei-warm);background:none;border:0}
+  #manager-tuner-view .tuner-verdict[data-kind="near"]{color:var(--kirei-light);background:none;border:0}
+  #manager-tuner-view .tuner-meter-scale,#manager-tuner-view .tuner-track-core {
+    height:27px!important;
+    min-height:27px!important;
+    border-radius:0;
+    margin:0;
+    background:transparent;
+    box-shadow:none;
+    border:0;
+  }
+  #manager-tuner-view .tuner-track-core {border-top:1px solid var(--kirei-line);border-bottom:1px solid var(--kirei-line)}
+  #manager-tuner-view .tuner-meter-guidance {min-height:16px;padding-inline:1px;color:var(--kirei-muted)}
+  #manager-tuner-view #tuner-direction {font-size:10px;line-height:1.2;color:var(--kirei-muted)}
+  #manager-tuner-view #tuner-quality-label {font-size:9px;color:var(--kirei-muted)}
+  #manager-tuner-view .tuner-quality-meter {background:var(--kirei-line)}
+  #manager-tuner-view .tuner-quality-meter i {background:var(--kirei-mint)}
+  #manager-tuner-view #tuner-status.is-visible {color:var(--kirei-warm);background:var(--kirei-glass-quiet);border:1px solid var(--kirei-line);border-radius:12px}
+  #manager-tuner-view #tuner-restart-mic {background:var(--kirei-glass);color:var(--kirei-ink);border:1px solid var(--kirei-line-bright);border-radius:999px;min-height:44px;}
+  #manager-tuner-view #tuner-restart-mic[hidden] {display:none!important}
+
+  /* A floating glass control rail, not a second panel. Soft optical highlights
+     follow the button top edges. The main action is still plainly labeled. */
+  #manager-tuner-view .tuner-controls {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px;margin:0!important;min-height:48px}
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-mic-button:not(.is-listening),
+  #manager-tuner-view .tuner-mic-button:not(.is-listening) {
+    background:linear-gradient(160deg,#e9faff 5%,#c8e8f7dc 55%,#dccaf3e3 100%)!important;
+    color:#1b304a!important;
+    border:1px solid #f5fdffb0;
+    box-shadow:var(--kirei-bright-shadow);
+    border-radius:999px;
+    font-weight:800;
+    min-height:48px;
+    height:48px;
+    padding-inline:10px;
+  }
+  #manager-tuner-view .tuner-mic-button.is-listening {
+    background:linear-gradient(150deg,#c8fff06b,#124b527a 25%,#18314cc8)!important;
+    color:var(--kirei-mint)!important;
+    border:1px solid var(--kirei-mint);
+    box-shadow:0 0 17px #b5ffe325,inset 0 1px 0 #e8fff742;
+    border-radius:999px;
+  }
+  :is(body.theme-paper,body.theme-sun) #manager-tuner-view .tuner-mic-button.is-listening {background:linear-gradient(155deg,#effdf7,#b6e4d5)!important;color:#145b44!important}
+  #manager-tuner-view .tuner-reference-button {
+    min-height:48px;height:48px;border-radius:999px;
+    background:var(--kirei-glass);
+    color:var(--kirei-ink);
+    border:1px solid var(--kirei-line-bright);
+    box-shadow:inset 0 1px 0 #fff5,0 4px 14px #07152230;
+  }
+  #manager-tuner-view .tuner-reference-button.is-playing {color:var(--kirei-mint);border-color:var(--kirei-mint)}
+  #manager-tuner-view #tuner-reference-label {font-weight:730}
+
+  #manager-tuner-view .tuner-session {
+    gap:7px;min-height:44px;
+    padding:0 2px;
+    color:var(--kirei-ink);
+    text-shadow:0 1px 4px #031321bb;
+  }
+  :is(body.theme-paper,body.theme-sun) #manager-tuner-view .tuner-session {text-shadow:none}
+  #manager-tuner-view #tuner-progress {color:var(--kirei-ink);font-size:12px;font-weight:730}
+  #manager-tuner-view .tuner-progress-dots {gap:5px}
+  #manager-tuner-view .tuner-progress-dots>i {
+    height:4px;
+    background:#d9f4ff54;
+    border-radius:999px;
+    box-shadow:0 1px 2px #06122077;
+  }
+  :is(body.theme-paper,body.theme-sun) #manager-tuner-view .tuner-progress-dots>i {background:#6485a54d;box-shadow:none}
+  #manager-tuner-view .tuner-progress-dots>i.checked {background:var(--kirei-mint);box-shadow:0 0 9px #bbffe887}
+  #manager-tuner-view :is(#tuner-next-string,#tuner-reset-checks) {
+    min-height:44px;min-width:44px;
+    border-radius:999px;
+    background:var(--kirei-glass);
+    color:var(--kirei-ink);
+    border:1px solid var(--kirei-line);
+    box-shadow:inset 0 1px 0 #fff4;
+  }
+
+  /* Let the skyline and rainy light continue behind the genuine Morris
+     headstock. No enclosing rectangular background, badge, or chassis. */
+  #manager-tuner-view .tuner-instrument-area {
+    background:transparent;
+    border:0;
+    border-radius:0;
+    grid-template-columns:minmax(53px,16%) minmax(0,1fr) minmax(53px,16%);
+    --tuner-button-size:52px;
+    --tuner-button-height:49px;
+    height:clamp(248px,calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 559px),355px);
+    min-height:248px;
+    max-height:none;
+    gap:3px;margin:0;
+    position:relative;isolation:isolate;
+  }
+  #manager-tuner-view .tuner-instrument-area::before {
+    background:radial-gradient(ellipse at 52% 42%,#d8cffffff3 0%,#8ba7dc32 12%,#3154781a 36%,transparent 68%);
+    opacity:.22;
+    border-radius:0;
+    mask-image:none;
+    -webkit-mask-image:none;
+  }
+  #manager-tuner-view .tuner-instrument-area::after {content:none}
+  #manager-tuner-view .tuner-instrument-glow {inset:0;background:radial-gradient(ellipse at 45% 39%,#d9a9e733 0%,transparent 66%);}
+  #manager-tuner-view .tuner-headstock {filter:drop-shadow(0 12px 12px #030717bb) drop-shadow(0 0 9px #f1c1e52d)!important}
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-string-option>.tuner-string-button,
+  #manager-tuner-view .tuner-string-option>.tuner-string-button {
+    background:var(--kirei-glass);
+    color:var(--kirei-ink);
+    border:1px solid var(--kirei-line-bright);
+    border-radius:50%;
+    box-shadow:0 5px 12px #05111f4d,inset 0 1px 1px #f3fcff60,inset 0 -2px 4px #213d5c33!important;
+  }
+  #manager-tuner-view .tuner-string-button>span {font-size:20px;font-weight:760;letter-spacing:-.04em}
+  #manager-tuner-view .tuner-string-button>small {font-size:10px;color:var(--kirei-muted);font-weight:650}
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-string-button.active,
+  #manager-tuner-view .tuner-string-button.active {
+    background:linear-gradient(160deg,#ecfcff9c,#8db6d657 39%,#1e446580)!important;
+    color:var(--kirei-ink);
+    border:1.5px solid #e6faff;
+    box-shadow:0 0 16px #cfebff5c,inset 0 1px 1px #fffc!important;
+  }
+  :is(body.theme-paper,body.theme-sun) #manager-tuner-view .tuner-string-button.active {background:linear-gradient(160deg,#fff,#d7ebf8)!important;border-color:#246a93;color:#245b7d}
+  #manager-tuner-view .tuner-string-button.active>small {color:var(--kirei-light)}
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-string-button.is-in-tune,
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-string-button.was-tuned:not(.active),
+  #manager-tuner-view .tuner-string-button.is-in-tune,
+  #manager-tuner-view .tuner-string-button.was-tuned:not(.active) {
+    background:linear-gradient(150deg,#c7fff64d,#246a6290 40%,#143749cb)!important;
+    color:var(--kirei-mint);
+    border-color:var(--kirei-mint);
+    box-shadow:0 0 15px #bbffdc3b,inset 0 1px 0 #d2ffef80!important;
+  }
+  :is(body.theme-paper,body.theme-sun) #manager-tuner-view :is(.tuner-string-button.is-in-tune,.tuner-string-button.was-tuned:not(.active)) {background:linear-gradient(150deg,#effdf7,#d9f5eb)!important}
+  #manager-tuner-view .tuner-string-button.is-in-tune>small,#manager-tuner-view .tuner-string-button.was-tuned:not(.active)>small {color:var(--kirei-mint)}
+  #manager-tuner-view .tuner-string-button i {right:0;top:0;width:15px;height:15px;border-color:#1a4654;color:#123e35;background:#c8ffe9}
+  #manager-tuner-view .tuner-string.active {stroke:var(--kirei-light);filter:drop-shadow(0 0 3px var(--kirei-light))}
+  #manager-tuner-view .tuner-string.is-in-tune {stroke:var(--kirei-mint);filter:drop-shadow(0 0 3px var(--kirei-mint))}
+  #manager-tuner-view .tuner-tuner.active>circle {stroke:var(--kirei-light);stroke-width:3}
+  #manager-tuner-view .tuner-tuner.is-in-tune>circle {stroke:var(--kirei-mint);stroke-width:3}
+  #manager-tuner-view .v5-stage-return {
+    border-radius:999px;background:var(--kirei-glass);color:var(--kirei-ink);border-color:var(--kirei-line-bright);
+  }
+
+  @media(max-width:430px) {
+    #manager-tuner-view .tuner-screen {gap:6px}
+    #manager-tuner-view .tuner-instrument-area {--tuner-button-size:49px;--tuner-button-height:47px}
+  }
+  @media(max-width:380px) {
+    body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-meter-panel,
+    #manager-tuner-view .tuner-meter-panel {padding:8px 10px;gap:2px;}
+    .v63-tuning-face{height:120px;min-height:120px}
+    #manager-tuner-view .v62-gauge{height:99px;min-height:99px}
+    #manager-tuner-view .tuner-readout{inset:32px 2px 0}
+    #manager-tuner-view #tuner-note {font-size:clamp(42px,12vw,51px)}
+    #manager-tuner-view .v62-gauge-labels {font-size:9px;top:5px}
+    #manager-tuner-view .v62-gauge-labels b{font-size:9px}
+    #manager-tuner-view .tuner-meter-scale,#manager-tuner-view .tuner-track-core{height:25px!important;min-height:25px!important}
+  }
+  @media(max-width:360px) {
+    #manager-tuner-view .tuner-screen{gap:5px}
+    #manager-tuner-view .tuner-instrument-area{grid-template-columns:48px minmax(0,1fr) 48px;--tuner-button-size:46px;--tuner-button-height:46px;height:236px;min-height:236px;}
+    #manager-tuner-view .tuner-tuning-select{font-size:11.5px;padding-inline:9px}
+    #manager-tuner-view .tuner-readout {grid-template-columns:minmax(0,1fr) minmax(90px,1.35fr) minmax(0,1fr);gap:3px}
+    #manager-tuner-view .v62-capture-pill,#manager-tuner-view .v62-input-pill{font-size:10px}
+    #manager-tuner-view #tuner-direction {font-size:10px}
+    #manager-tuner-view .tuner-verdict {font-size:12px}
+  }
+
+  @media(min-width:1024px) {
+    body.manager-home-active.manager-tuner-active #app-home-screen {padding-top:calc(80px + env(safe-area-inset-top));padding-inline:28px}
+    body:not(.theme-paper):not(.theme-sun).manager-home-active.manager-tuner-active #app-home-screen {background-position:center, center 53%;background-size:cover}
+    #manager-tuner-view .tuner-screen {
+      display:grid;
+      grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+      grid-template-areas:"header instrument" "meter instrument" "controls instrument" "session instrument";
+      width:min(100%,1000px);
+      gap:13px;
+      align-items:start;
+    }
+    #manager-tuner-view .tuner-header {grid-area:header}
+    body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-meter-panel,
+    #manager-tuner-view .tuner-meter-panel {grid-area:meter;min-height:0;padding:16px 18px;gap:6px;border-radius:36px!important;}
+    .v63-tuning-face {height:190px;min-height:190px}
+    #manager-tuner-view .v62-gauge{height:160px;min-height:160px}
+    #manager-tuner-view .tuner-readout{inset:54px 3px 0}
+    #manager-tuner-view #tuner-note{font-size:72px}
+    #manager-tuner-view #tuner-target-note{font-size:30px}
+    #manager-tuner-view .tuner-cents-pill{font-size:20px}
+    #manager-tuner-view .v62-gauge-labels{font-size:12px;inset:6px 8px auto}
+    #manager-tuner-view .v62-gauge-labels b{font-size:11px}
+    #manager-tuner-view #tuner-frequency,#manager-tuner-view #tuner-target-frequency{font-size:12px}
+    #manager-tuner-view .tuner-meter-scale,#manager-tuner-view .tuner-track-core{height:40px!important;min-height:40px!important}
+    #manager-tuner-view .tuner-meter-guidance{min-height:20px}
+    #manager-tuner-view .tuner-verdict{font-size:17px;min-height:32px}
+    #manager-tuner-view .tuner-instrument-area{
+      grid-area:instrument;
+      grid-template-columns:minmax(58px,17%) minmax(0,1fr) minmax(58px,17%);
+      --tuner-button-size:58px;--tuner-button-height:54px;
+      width:100%;max-width:none;
+      height:100%;
+      min-height:410px;
+      align-self:stretch;
+    }
+    #manager-tuner-view .tuner-controls{grid-area:controls;max-width:none}
+    #manager-tuner-view .tuner-controls :is(.tuner-reference-button,.tuner-mic-button){height:50px;min-height:50px}
+    #manager-tuner-view .tuner-session{grid-area:session}
+  }
+  @media(prefers-reduced-motion:reduce){
+    #manager-tuner-view .v62-gauge-pointer{transition:none}
+  }
+  @media(prefers-reduced-transparency:reduce) {
+    #manager-tuner-view {
+      --kirei-glass:#233953;
+      --kirei-meter-glass:#1a3047;
+    }
+    :is(body.theme-paper,body.theme-sun) #manager-tuner-view {
+      --kirei-glass:#e4eef6;
+      --kirei-meter-glass:#f4f8fb;
+    }
+    #manager-tuner-view .tuner-meter-panel{backdrop-filter:none;-webkit-backdrop-filter:none}
+  }
+}
+
+/* The configuration sheet lives outside #manager-tuner-view in the document. */
+@media screen {
+  body:not(.theme-paper):not(.theme-sun) #tuner-tuning-sheet {
+    background:rgba(2,12,26,.58);
+  }
+  body:not(.theme-paper):not(.theme-sun) #tuner-tuning-sheet .tuner-tuning-sheet {
+    --text:#f4fdff;--text-muted:#cbdee7;--accent:#bceaf5;
+    --border:#bceaf52b;--border-strong:#bceaf54c;--surface:#142b40;
+    --surface-elev:#1e3850;--bg-solid:#0e2035;--primary-bg:#c6f4ff;--primary-ink:#0c2539;
+    background:linear-gradient(148deg,rgba(49,84,117,.89),rgba(12,28,49,.96) 44%,rgba(20,32,50,.96))!important;
+    border:1px solid #bcddfc63;
+    box-shadow:0 18px 70px #020a1cbf,inset 0 1px 0 #dff9ff54;
+    backdrop-filter:blur(12px) saturate(120%);
+    -webkit-backdrop-filter:blur(12px) saturate(120%);
+  }
+  body:not(.theme-paper):not(.theme-sun) #tuner-tuning-sheet .tuner-preset {
+    background:linear-gradient(145deg,#b9e4ff15,#14263f60);
+    border-color:#bceaf532;
+  }
+  body:not(.theme-paper):not(.theme-sun) #tuner-tuning-sheet .tuner-preset.active {
+    border-color:#b1ffe3aa;color:#b1ffe3;
+    box-shadow:inset 0 1px 0 #e0ffff3b,0 0 16px #8af0db15;
+  }
+  @media(prefers-reduced-transparency:reduce) {
+    body:not(.theme-paper):not(.theme-sun) #tuner-tuning-sheet .tuner-tuning-sheet {
+      background:#152d44!important;backdrop-filter:none;-webkit-backdrop-filter:none;
+    }
+  }
+}

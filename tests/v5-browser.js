@@ -18,7 +18,7 @@ let servedRoot=root, denyHero=false, legacyRoot=null;
 const server=http.createServer((req,res)=>{
  let url=new URL(req.url,"http://127.0.0.1"),name=decodeURIComponent(url.pathname);
  if(name==="/index.html"){res.writeHead(307,{Location:"/"}).end();return;}
- if(denyHero&&name==="/studio-hero.webp"){res.writeHead(503).end();return;}
+ if(denyHero&&["/studio-hero.webp","/tuner-kirei.webp"].includes(name)){res.writeHead(503).end();return;}
  if(name.endsWith("/"))name+="index.html";
  const file=path.resolve(servedRoot,"."+name);
  if(!file.startsWith(servedRoot+path.sep)){res.writeHead(403).end();return}
@@ -136,6 +136,11 @@ async function main(){
  assert.match(await loc(p,"#tuner-progress").textContent(),/Todas as 6/);
  await snap(p,"mobile-seis-cordas");await p.evaluate(()=>window.__tunerFixture.gain.gain.value=0);await p.waitForTimeout(2100);
  assert.equal(await loc(p,'[data-tuner-string="0"]').evaluate(el=>el.classList.contains("was-tuned")),true);
+ assert.equal(await loc(p,".tuner-meter-panel").getAttribute("data-capture-state"),"waiting");
+ assert.equal(await loc(p,"#tuner-restart-mic").isVisible(),false);
+ await p.evaluate(()=>{window.__tunerFixture.osc.frequency.value=329.628;window.__tunerFixture.gain.gain.value=.08});
+ await p.waitForFunction(()=>document.querySelector("#tuner-verdict").dataset.kind==="tuned",{},{timeout:12000});
+ await p.evaluate(()=>window.__tunerFixture.gain.gain.value=0);await p.waitForTimeout(300);
  await loc(p,"#tuner-reset-checks").click();assert.match(await loc(p,"#tuner-progress").textContent(),/0 de 6/);
  await loc(p,'[data-tuner-string="5"]').click();
  // A wrong octave must not be mistaken for the selected high E.
@@ -234,21 +239,21 @@ async function main(){
  // Service worker test: use only the disposable local fixture, no external accounts.
  const off=await newPage({width:390,height:844},true);
  await off.page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await off.page.waitForFunction(()=>!document.getElementById("cifra-startup"));
- const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v22"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);assert(await off.page.evaluate(async()=>{const cache=await caches.open("cifracheck-shell-v22");return Boolean(await cache.match("/studio-hero.webp"))&&Boolean(await cache.match("/styles/v6-shell.css"))}));await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
+ const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v23"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);assert(await off.page.evaluate(async()=>{const cache=await caches.open("cifracheck-shell-v23");return Boolean(await cache.match("/studio-hero.webp"))&&Boolean(await cache.match("/tuner-kirei.webp"))&&Boolean(await cache.match("/styles/v63-tuner.css"))}));await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
  await off.page.evaluate(()=>localStorage.setItem("v52-test-preserve","intacto"));
  await off.context.setOffline(true);await off.page.reload();await off.page.waitForFunction(()=>!!window.CifraV5Tools);
  await loc(off.page,'#global-nav [data-global-route="tools"]').click();assert.equal(await loc(off.page,".v5-tool-tile").count(),8);assert.equal(await off.page.evaluate(()=>localStorage.getItem("v52-test-preserve")),"intacto");
  await off.context.close();
- console.log("QA: Atualização V6.1");
+ console.log("QA: Atualização V6.2");
  // Actual previous release upgrade under one disposable browser profile.
- // Git fetch-depth retains V6.1. Copy only software assets, NOT its music catalog.
- const baseline="69cf3efe968ac3fcafabda1e5a6376bc4a3b3c8b";
+ // Git fetch-depth retains V6.2. Copy only software assets, NOT its music catalog.
+ const baseline="2f2eea9452210fbf125e42341052dac4e357b6a2";
  let baselineAssets;
  try{
    baselineAssets=execFileSync("git",["ls-tree","-r","--name-only",baseline,"public"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim().split("\n").filter(f=>f&&!f.startsWith("public/data/"));
- }catch(e){if(process.env.CI)throw Error("V6.1 baseline unavailable: upgrade regression cannot run");}
+ }catch(e){if(process.env.CI)throw Error("V6.2 baseline unavailable: upgrade regression cannot run");}
  if(baselineAssets?.length){
-   legacyRoot=fs.mkdtempSync(path.join(os.tmpdir(),"cifra-check-v61-"));
+   legacyRoot=fs.mkdtempSync(path.join(os.tmpdir(),"cifra-check-v62-"));
    fs.cpSync(root,legacyRoot,{recursive:true});
    for(const file of baselineAssets){
      const target=path.join(legacyRoot,file.slice("public/".length));fs.mkdirSync(path.dirname(target),{recursive:true});
@@ -258,14 +263,14 @@ async function main(){
    const upgrade=await newPage({width:390,height:844},true);const up=upgrade.page;
    await up.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await up.reload();
    await up.waitForFunction(()=>!!navigator.serviceWorker.controller&&!document.getElementById("cifra-startup"));
-   await snap(up,"mobile-inicio-v61");
+   await snap(up,"mobile-inicio-v62");
    await up.evaluate(async()=>{state.songs[0].favorite=true;saveState();await RepertoireManager.putAudio("1A",new Blob([new Uint8Array([1,2,3,4])],{type:"audio/wav"}),"2026-01-01T00:00:00.000Z");await CifraRepertoireMedia.putPreview("1A",new Blob([new Uint8Array([1,2,3,4,5])],{type:"audio/wav"}),{duration:1,name:"trecho-teste.wav"});});
    await up.waitForTimeout(1100);
    assert.equal(await up.evaluate(()=>state.songs[0].favorite),true);
-   await up.evaluate(async()=>{const old=await caches.open("cifracheck-shell-v21");await old.delete("/studio-hero.webp");});
+   await up.evaluate(async()=>{const old=await caches.open("cifracheck-shell-v22");await old.delete("/studio-hero.webp");});
    servedRoot=root;denyHero=true;
    await up.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await new Promise((resolve,reject)=>{
-      const timeout=setTimeout(()=>reject(Error("V6.2 service worker did not take control")),20000);
+      const timeout=setTimeout(()=>reject(Error("V6.3 service worker did not take control")),20000);
       navigator.serviceWorker.addEventListener("controllerchange",()=>{clearTimeout(timeout);resolve()},{once:true});
       registration.update().catch(reject);
    });});
@@ -274,11 +279,15 @@ async function main(){
    assert.equal(await loc(up,"#home-stat-favorites").textContent(),"1");
    assert.equal(await up.evaluate(async()=>(await RepertoireManager.getAudio("1A")).updatedAt),"2026-01-01T00:00:00.000Z");
    assert.equal(await up.evaluate(async()=>(await CifraRepertoireMedia.getPreview("1A"))?.blob.size),5);
-   assert.equal(await up.evaluate(async()=>{const names=await caches.keys();const c=await caches.open("cifracheck-shell-v22");return names.includes("cifracheck-shell-v21")&&!(await c.match("/studio-hero.webp"))&&!!(await c.match("/styles/v6-shell.css"));}),true);
+   assert.equal(await up.evaluate(async()=>{const names=await caches.keys();const c=await caches.open("cifracheck-shell-v23");return names.includes("cifracheck-shell-v22")&&!(await c.match("/studio-hero.webp"))&&!(await c.match("/tuner-kirei.webp"))&&!!(await c.match("/styles/v63-tuner.css"));}),true);
    await upgrade.context.setOffline(true);await up.reload();
    await up.waitForFunction(()=>!document.getElementById("cifra-startup"));
    assert.equal(await loc(up,"#home-stat-favorites").textContent(),"1");
-   await snap(up,"mobile-upgrade-sem-arte");await upgrade.context.close();denyHero=false;
+   await snap(up,"mobile-upgrade-sem-arte");
+   await loc(up,'#global-nav [data-global-route="tools"]').click();await loc(up,'[data-v5-open="tuner"]').click();
+   await loc(up,"#manager-tuner-view").waitFor({state:"visible"});
+   assert(await loc(up,"#tuner-mic-toggle").isVisible(),"Tuner must still render without decorative art, offline");
+   await snap(up,"mobile-afinador-offline-sem-arte");await upgrade.context.close();denyHero=false;
  }
  await browser.close();assert.deepEqual(errors,[]);
  console.log("V5: navegação, ferramentas, persistência de treino, afinador sem microfone, palco e shell offline verificados em Chromium com dados de teste.");

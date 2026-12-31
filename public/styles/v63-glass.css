@@ -1,0 +1,497 @@
+/* V6.3 / AURORA — shared optical surfaces.
+   Keep the reading / tuning planes crisp; material blur is used only for the
+   fixed chrome and an open dialog. This file deliberately leaves tuner content,
+   dimensions, safe-area math and instrument interactions to v63-tuner.css. */
+@media screen {
+  :root {
+    --g63-ink:#f4f8ff;
+    --g63-secondary:#b1c5d9;
+    --g63-frost:#92dbff;
+    --g63-ice:#cbeeff;
+    --g63-lavender:#c4baff;
+    --g63-rose:#f3a9cd;
+    --g63-mint:#8aead8;
+    --g63-night:#070c1c;
+    --g63-abyss:#0b1425;
+    --g63-depth:#13213a;
+    --g63-line:rgba(172,213,250,.18);
+    --g63-outline:rgba(182,220,249,.31);
+    --g63-bevel:inset 0 1px 0 rgba(236,248,255,.17),inset 0 -1px 0 rgba(172,172,239,.04);
+    --g63-float:0 10px 32px rgba(1,5,15,.30);
+    --g63-prism:linear-gradient(142deg,rgba(174,233,255,.40),rgba(141,173,224,.12) 38%,rgba(205,179,251,.20) 70%,rgba(113,211,242,.24));
+    --g63-surface:linear-gradient(147deg,rgba(71,110,153,.19),rgba(18,37,62,.65) 34%,rgba(9,20,39,.79) 74%,rgba(39,40,80,.42));
+    --g63-surface-subtle:linear-gradient(153deg,rgba(88,139,181,.11),rgba(18,37,60,.28) 34%,rgba(8,19,38,.40) 82%);
+    --g63-control-face:linear-gradient(158deg,rgba(170,222,255,.19),rgba(33,61,91,.35) 39%,rgba(12,27,49,.70) 95%);
+    --g63-control-line:rgba(177,222,255,.24);
+    --g63-primary-face:linear-gradient(155deg,#f5fbff 2%,#afe3ff 48%,#bdb8f7 100%);
+    --g63-ease:cubic-bezier(.22,.86,.22,1);
+  }
+  /* Background is composed of broad, static pools of color rather than moving
+     particle effects. Do not paint over the tuner scene or the printed sheet. */
+  body:not(.theme-paper):not(.theme-sun):not(.manager-tuner-active):not(.stage-live) {
+    background-color:var(--g63-night)!important;
+    background-image:
+      radial-gradient(ellipse at 90% -7%,rgba(64,140,196,.24),transparent 38rem),
+      radial-gradient(ellipse at -15% 23rem,rgba(58,80,157,.25),transparent 40rem),
+      radial-gradient(ellipse at 89% 32rem,rgba(103,61,143,.22),transparent 32rem),
+      radial-gradient(ellipse at 35% 60rem,rgba(22,100,139,.13),transparent 38rem),
+      linear-gradient(166deg,#0c1528 0,#070c1c 44rem,#090e1e 100%)!important;
+    background-attachment:scroll!important;
+  }
+  /* Local theme, not body-wide overrides: tuner.js, tuner states and CSS
+     remain independent. No lyric/chord alignment, form size or docking changes. */
+  body:not(.theme-paper):not(.theme-sun) #app-home-screen .manager-view:not(#manager-tuner-view),
+  body:not(.theme-paper):not(.theme-sun) .app-shell,
+  body.stage-live .app-shell {
+    --bg:var(--g63-night);
+    --bg-solid:var(--g63-abyss);
+    --surface:#101c32;
+    --surface-solid:#111d31;
+    --surface-elev:#1c304b;
+    --bg-elev:#142640;
+    --bg-glass:rgba(16,30,49,.88);
+    --border:var(--g63-line);
+    --border-strong:var(--g63-outline);
+    --text:var(--g63-ink);
+    --text-muted:var(--g63-secondary);
+    --accent:var(--g63-frost);
+    --accent-dim:rgba(119,202,252,.14);
+    --accent-strong:var(--g63-ice);
+    --accent-ink:#10203a;
+    --primary-bg:var(--g63-ice);
+    --primary-ink:#10203a;
+    --chord-stage:#b2e8ff;
+    --v5-glass:rgba(14,28,47,.91);
+    --v5-glow:var(--g63-float);
+    --ok:var(--g63-mint);
+  }
+
+  /* Bounded glass chrome. Fallback remains opaque on old WebKit; supported
+     browsers blur only this thin fixed layer, never every scrolling card. */
+  body:not(.theme-paper):not(.theme-sun) :is(.global-header,.global-nav),
+  body.stage-live :is(.global-header,.global-nav) {
+    --text:var(--g63-ink);
+    --text-muted:var(--g63-secondary);
+    --accent:var(--g63-frost);
+    --primary-bg:var(--g63-ice);
+    --primary-ink:#10203a;
+    --accent-dim:rgba(119,202,252,.14);
+    border-color:var(--g63-outline);
+    background-color:#101c32!important;
+    color:var(--g63-ink);
+  }
+  body:not(.theme-paper):not(.theme-sun) .global-header,
+  body.stage-live .global-header {
+    background:linear-gradient(108deg,#111e35,#10192c 58%,#19233c)!important;
+    box-shadow:inset 0 1px 0 rgba(239,247,255,.08),0 8px 28px #0206113b;
+    border-bottom-color:rgba(181,213,250,.23);
+  }
+  body:not(.theme-paper):not(.theme-sun) .global-nav,
+  body.stage-live .global-nav {
+    background:linear-gradient(152deg,#1d324a,#101a30 60%,#1a253d)!important;
+    border-color:rgba(184,223,255,.29);
+    box-shadow:var(--g63-bevel),0 15px 30px #01030b65;
+  }
+  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    body:not(.theme-paper):not(.theme-sun) .global-header,
+    body.stage-live .global-header {
+      background:linear-gradient(108deg,rgba(17,31,52,.87),rgba(10,19,35,.74) 58%,rgba(40,43,71,.86))!important;
+      backdrop-filter:blur(12px) saturate(145%)!important;
+      -webkit-backdrop-filter:blur(12px) saturate(145%)!important;
+    }
+    body:not(.theme-paper):not(.theme-sun) .global-nav,
+    body.stage-live .global-nav {
+      background:linear-gradient(152deg,rgba(44,70,99,.76),rgba(14,25,44,.84) 54%,rgba(42,41,75,.76))!important;
+      backdrop-filter:blur(14px) saturate(150%)!important;
+      -webkit-backdrop-filter:blur(14px) saturate(150%)!important;
+    }
+    @media(max-width:1023px) {
+      body:not(.theme-paper):not(.theme-sun) :is(.global-header,.global-nav),
+      body.stage-live :is(.global-header,.global-nav) {
+        backdrop-filter:blur(9px) saturate(130%)!important;
+        -webkit-backdrop-filter:blur(9px) saturate(130%)!important;
+      }
+    }
+  }
+  .global-nav-item {transition:background-color 180ms var(--g63-ease),color 180ms var(--g63-ease),transform 180ms var(--g63-ease)}
+  body:not(.theme-paper):not(.theme-sun) .global-nav-item.active,
+  body.stage-live .global-nav-item.active {
+    /* A non-transparent background-color retained for the selected state
+       even if gradient or backdrop rendering is disabled. */
+    color:#e5f8ff;
+    background-color:#23415c;
+    background-image:linear-gradient(154deg,rgba(157,227,255,.23),rgba(69,137,180,.08) 58%,rgba(171,159,246,.14));
+    box-shadow:inset 0 1px 0 #daefff6b,inset 0 0 0 1px #a8dfff39,0 4px 14px #0209164c;
+  }
+  body:not(.theme-paper):not(.theme-sun) .global-nav-item.active .ui-icon,
+  body.stage-live .global-nav-item.active .ui-icon {color:#e4f9ff;filter:drop-shadow(0 0 4px #92dbff55)}
+  body:not(.theme-paper):not(.theme-sun) .global-nav-item.active::before,
+  body.stage-live .global-nav-item.active::before {background:#b7ecff;box-shadow:0 0 8px #82d8ff68}
+  body:not(.theme-paper):not(.theme-sun) .global-nav-item.active::after,
+  body.stage-live .global-nav-item.active::after {
+    content:"";position:absolute;inset:1px 18% auto;height:1px;
+    background:linear-gradient(90deg,transparent,#eff8ff91,transparent);
+    pointer-events:none;
+  }
+  body:not(.theme-paper):not(.theme-sun) :is(.global-header-theme,.global-rail-toggle),
+  body.stage-live :is(.global-header-theme,.global-rail-toggle) {
+    color:var(--g63-ice);
+    border-color:var(--g63-control-line);
+    background:var(--g63-control-face);
+    box-shadow:var(--g63-bevel),0 3px 12px #02071435;
+  }
+  body:not(.theme-paper):not(.theme-sun) .global-header-new,
+  body.stage-live .global-header-new {
+    color:#10203a;background:var(--g63-primary-face);
+    box-shadow:inset 0 1px 0 #fff9,0 5px 16px #74caec24;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v5-wordmark>span,
+  body.stage-live .v5-wordmark>span {color:#bdeaff}
+  :is(body.theme-paper,body.theme-sun):not(.stage-live) .global-header {
+    background:linear-gradient(108deg,#f5faff,#f1f3fa 63%,#ececf8)!important;
+    border-bottom-color:#8ba0c448;
+    box-shadow:0 6px 16px #2d456f0b;
+  }
+  :is(body.theme-paper,body.theme-sun):not(.stage-live) .global-nav {
+    background:linear-gradient(146deg,#f9fcff,#e6edf9 65%,#edeafa)!important;
+    border-color:#869ac45e;
+    box-shadow:inset 0 1px 0 #fff,0 8px 24px #364c741a;
+  }
+  :is(body.theme-paper,body.theme-sun):not(.stage-live) .global-nav-item.active {
+    color:#254b77;background-color:#d4e5f9;
+    background-image:linear-gradient(145deg,#eff8ff,#dce7fb 70%,#e0dcf7);
+    box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px #7e9bc748,0 4px 12px #748eba1c;
+  }
+
+  /* The authored Nocturne cover illustration stays intact. A cool optical
+     perimeter and a narrower dark gradient give it more room to breathe. */
+  body:not(.theme-paper):not(.theme-sun) .home-hero {
+    border-color:rgba(178,235,255,.35)!important;
+    background-color:#0b1427!important;
+    box-shadow:var(--g63-bevel),0 14px 32px #01030b59,0 0 32px #70b7eb12;
+  }
+  body:not(.theme-paper):not(.theme-sun) .home-hero::before {
+    background:linear-gradient(90deg,#081426 0%,rgba(8,20,38,.78) 25%,rgba(12,22,43,.48) 47%,rgba(9,18,34,.06) 78%,transparent),
+               linear-gradient(0deg,#0a162b9c,transparent 28%);
+  }
+  body:not(.theme-paper):not(.theme-sun) .home-hero::after {
+    border-color:#e0f7ff22;
+    box-shadow:inset 0 1px 0 #e0f8ff35,inset 0 0 25px #b5caf812;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v6-hero-kicker {
+    background:linear-gradient(140deg,#b5e2ff23,#0d243e70);
+    color:#d6efff;border-color:#b1ddff42;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v6-hero-kicker i {background:var(--g63-mint);box-shadow:0 0 8px #9beedf70}
+  body:not(.theme-paper):not(.theme-sun) .v5-hero-period {color:#aee9ff;text-shadow:0 0 15px #99dfff55}
+  body:not(.theme-paper):not(.theme-sun) .home-hero .home-hero-play {
+    color:#10203a;background:var(--g63-primary-face);
+    border:1px solid #d5f5ff87;
+    box-shadow:inset 0 1px 0 #fffa,0 5px 22px #0120398c;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v6-home-welcome .home-greeting{
+    color:var(--g63-ink);font-weight:760;letter-spacing:-.046em;
+  }
+  body:not(.theme-paper):not(.theme-sun) :is(.v6-overline,.home-section-heading>span) {color:#9ab5cd}
+  body:not(.theme-paper):not(.theme-sun) .v6-status-light {background:var(--g63-mint);box-shadow:0 0 8px #87f1d981}
+  body:not(.theme-paper):not(.theme-sun) .v6-page-intro h1>span {color:var(--g63-ice)}
+
+  /* Shared glass card material: static reflected daylight in the top-left,
+     tinted edges and translucency without an expensive filter per row. */
+  body:not(.theme-paper):not(.theme-sun) :is(
+      .home-search,.v6-home-stats,.home-continue-card,.home-suggestion-card,
+      .v6-library-filter-surface,.manager-create-playlist,.manager-playlist-card,
+      .v5-tool-panel,.v5-classic-tools,.manager-form,.manager-sync-card,.manager-import-panel
+    ) {
+    border:1px solid transparent;
+    background:var(--g63-surface) padding-box,var(--g63-prism) border-box;
+    box-shadow:var(--g63-bevel),0 5px 17px #02071228;
+  }
+  body:not(.theme-paper):not(.theme-sun) .home-search:focus-within,
+  body:not(.theme-paper):not(.theme-sun) .manager-library-tools:focus-within {
+    border-color:var(--g63-frost);
+    box-shadow:var(--g63-bevel),0 0 0 3px #77cafa28;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v6-home-stats {
+    background:
+      linear-gradient(102deg,rgba(75,150,179,.12),rgba(16,34,61,.56) 46%,rgba(111,85,166,.18)),
+      rgba(11,20,38,.52);
+    border-color:#9cccf42d;
+    box-shadow:inset 0 1px 0 #d9edff17;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v6-home-stats>div+div {border-left-color:#bbdfff21}
+  body:not(.theme-paper):not(.theme-sun) .v6-home-stats>div:nth-child(2)>span{color:var(--g63-frost)}
+  body:not(.theme-paper):not(.theme-sun) .v6-home-stats>div:nth-child(3)>span{color:var(--g63-rose)}
+  body:not(.theme-paper):not(.theme-sun) .home-shortcut-icon {
+    border:1px solid #c5e9ff2e;
+    background:var(--g63-control-face);
+    box-shadow:var(--g63-bevel),0 5px 12px #020b1739;
+    color:var(--g63-frost);
+  }
+  body:not(.theme-paper):not(.theme-sun) .home-shortcuts>button:nth-child(2) .home-shortcut-icon{color:var(--g63-lavender)}
+  body:not(.theme-paper):not(.theme-sun) .home-shortcuts>button:nth-child(3) .home-shortcut-icon{color:var(--g63-mint)}
+  body:not(.theme-paper):not(.theme-sun) .home-shortcuts>button:nth-child(4) .home-shortcut-icon{color:var(--g63-rose)}
+  body:not(.theme-paper):not(.theme-sun) .home-shortcuts>button:nth-child(5) .home-shortcut-icon {
+    color:#0b2037;background:var(--g63-primary-face);border-color:#d9f3ff96;
+  }
+  body:not(.theme-paper):not(.theme-sun) .home-continue-card {
+    background:linear-gradient(133deg,rgba(91,178,210,.18),rgba(20,49,76,.60) 42%,rgba(18,26,54,.62)) padding-box,var(--g63-prism) border-box;
+  }
+  body:not(.theme-paper):not(.theme-sun) .home-resenha-card {
+    background:linear-gradient(127deg,rgba(103,74,135,.10),rgba(18,30,50,.36));
+    border-color:rgba(168,178,224,.18);
+    box-shadow:inset 0 1px 0 #ceccff0c;
+  }
+  body:not(.theme-paper):not(.theme-sun) .home-progress span {background:linear-gradient(90deg,#8de4dd,#a9dcff 58%,#c7adf8);box-shadow:0 0 8px #98dfff46}
+  body:not(.theme-paper):not(.theme-sun) .home-play-round {
+    color:#10203a;background:var(--g63-primary-face);border:1px solid #e8f5ffa0;
+    box-shadow:inset 0 1px 0 #fffc,0 5px 16px #8adcff2c;
+  }
+  body:not(.theme-paper):not(.theme-sun) .home-suggestion-card {
+    background:var(--g63-surface-subtle);
+    border-color:rgba(176,213,243,.18);
+    box-shadow:inset 0 1px 0 #ebf7ff0b;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v6-suggest-icon {border-color:var(--g63-control-line);background:var(--g63-control-face);color:var(--g63-frost)}
+
+  /* Repertoire has a visual surface for filters, but tracks read as a grouped
+     list rather than a succession of competing filled boxes. Cover art stays
+     unchanged and visible; menu clipping / row geometry remain unchanged. */
+  body:not(.theme-paper):not(.theme-sun) .manager-song-row {
+    border-color:rgba(159,198,235,.12);
+    background:linear-gradient(105deg,rgba(77,124,164,.12),rgba(14,28,47,.42) 39%,rgba(9,20,39,.19));
+    box-shadow:none;
+  }
+  body:not(.theme-paper):not(.theme-sun) .manager-song-row:focus-within {
+    background:linear-gradient(105deg,rgba(94,174,222,.20),rgba(17,39,65,.50));
+    border-color:#94dcff54;
+    box-shadow:inset 0 1px 0 #e2faff1b;
+  }
+  body:not(.theme-paper):not(.theme-sun) .manager-song-tag {
+    color:var(--g63-ice);background:rgba(124,190,235,.11);border-color:rgba(155,203,240,.19);
+  }
+  body:not(.theme-paper):not(.theme-sun) :is(.manager-library-tools,.manager-tag-filter-row select,.manager-create-playlist .manager-inline-form input) {
+    background:rgba(5,16,31,.69);
+    border-color:rgba(174,219,249,.18);
+    box-shadow:inset 0 1px 3px #0002;
+  }
+  body:not(.theme-paper):not(.theme-sun) .manager-library-tools .search-input {background:transparent;box-shadow:none}
+  body:not(.theme-paper):not(.theme-sun) .manager-quick-filters .quick-filter {
+    background:rgba(26,48,74,.49);border-color:rgba(175,210,244,.17);
+  }
+  body:not(.theme-paper):not(.theme-sun) .manager-quick-filters .quick-filter.active {
+    color:#d8f4ff;
+    border-color:#9bdeff75;
+    background:linear-gradient(146deg,#5dc1f12f,#2d638a26);
+    box-shadow:inset 0 1px 0 #e6f8ff31;
+  }
+  body:not(.theme-paper):not(.theme-sun) .manager-song-actions .v51-preview-button {
+    color:#d4f0ff;border-color:rgba(152,222,250,.29);background:var(--g63-control-face);
+  }
+  body:not(.theme-paper):not(.theme-sun) .manager-song-actions .v51-preview-button.is-playing {
+    color:#0b223c;background:var(--g63-primary-face);
+  }
+  body:not(.theme-paper):not(.theme-sun) .manager-playlist-card {
+    background:linear-gradient(128deg,rgba(71,128,164,.18),rgba(16,35,56,.65) 48%,rgba(36,29,71,.46)) padding-box,var(--g63-prism) border-box;
+  }
+  body:not(.theme-paper):not(.theme-sun) .manager-playlist-tracks>summary {color:#b8e8ff}
+  body:not(.theme-paper):not(.theme-sun) .v6-song-cover:not(.has-cover),
+  body:not(.theme-paper):not(.theme-sun) .v6-playlist-cover {
+    border-color:#d3f1ff44;
+    background:radial-gradient(ellipse at 74% 12%,#a0dfff5b,transparent 68%),linear-gradient(145deg,#284a70,#172744);
+  }
+
+  /* Tools: preserve the per-tool accents, but add an optical lens with
+     reflected spectral edges instead of repetitive solid tiles. */
+  body:not(.theme-paper):not(.theme-sun) .v5-tools-intro {
+    border-color:#acd9ff36;
+    background:
+      radial-gradient(ellipse at 89% -3%,rgba(82,158,204,.26),transparent 61%),
+      radial-gradient(ellipse at 20% 110%,rgba(129,86,166,.20),transparent 57%),
+      linear-gradient(141deg,#182e48b0,#101c34c7 70%)!important;
+    box-shadow:var(--g63-bevel),0 8px 21px #02071439;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v5-tools-intro::before {
+    color:#bbdfff;opacity:.21;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v5-tool-tile {
+    border-color:transparent;
+    background:
+      radial-gradient(ellipse at 87% 5%,var(--tool-halo),transparent 54%) padding-box,
+      linear-gradient(143deg,rgba(83,130,171,.20),rgba(16,31,53,.68) 47%,rgba(9,20,39,.72)) padding-box,
+      var(--g63-prism) border-box;
+    box-shadow:var(--g63-bevel),0 4px 16px #03091629;
+  }
+  body:not(.theme-paper):not(.theme-sun) .v5-tool-tile::after {
+    inset:auto -18px -28px auto;
+    width:90px;height:90px;border-radius:50%;
+    border-color:var(--tool-tint);
+    box-shadow:0 0 0 12px var(--tool-halo),0 0 0 13px var(--tool-tint),0 0 0 24px var(--tool-halo),0 0 0 25px var(--tool-tint);
+    opacity:.16;
+  }
+  body:not(.theme-paper):not(.theme-sun) #manager-tools-view .v5-tool-icon {
+    border-color:rgba(188,228,255,.26);
+    background:linear-gradient(145deg,rgba(208,240,255,.14),var(--tool-halo) 45%,rgba(9,22,40,.44));
+    box-shadow:var(--g63-bevel);
+  }
+  body:not(.theme-paper):not(.theme-sun) #v5-tool-panel {
+    border-color:rgba(175,218,248,.23);
+    box-shadow:var(--g63-bevel),var(--g63-float);
+  }
+  body:not(.theme-paper):not(.theme-sun) #v5-tool-panel :is(.v5-result,.v5-beats,.v5-rhythm-steps,.v5-tempo-display,#v5-practice-clock) {
+    background:linear-gradient(145deg,rgba(29,50,76,.62),rgba(8,19,36,.82));
+    border-color:rgba(172,209,244,.17);
+    box-shadow:inset 0 1px 3px #02061020;
+  }
+  body:not(.theme-paper):not(.theme-sun) #v5-tool-panel .v5-minicard {
+    background:linear-gradient(154deg,rgba(69,117,153,.17),rgba(16,30,48,.6));
+    border-color:var(--g63-line);
+  }
+  body:not(.theme-paper):not(.theme-sun) #v5-tool-panel .v5-minicard.best {border-color:var(--g63-mint)}
+  body:not(.theme-paper):not(.theme-sun) .v5-tool-panel input[type="range"] {accent-color:var(--panel-highlight,var(--g63-frost))}
+
+  /* Functional buttons are the brightest and most tactile material; content
+     remains quieter. Scoped away from the tuner and its status controls. */
+  body:not(.theme-paper):not(.theme-sun) :is(.manager-view:not(#manager-tuner-view),.app-shell,.settings-sheet,.v61-media-dialog,.v51-preview-dialog,.stage-tone-sheet,.stage-chord-sheet)
+    :is(.btn,.v5-action,.home-another,.home-rhythm-chips button,.manager-menu-trigger) {
+    border-color:var(--g63-control-line);
+    background:var(--g63-control-face);
+    box-shadow:var(--g63-bevel);
+    color:var(--text);
+  }
+  body:not(.theme-paper):not(.theme-sun) :is(.manager-view:not(#manager-tuner-view),.app-shell,.settings-sheet,.v61-media-dialog,.v51-preview-dialog,.stage-tone-sheet,.stage-chord-sheet)
+    :is(.btn-primary,.v5-action.primary) {
+    color:#10203a;
+    background:var(--g63-primary-face);
+    border-color:#d2f4ff80;
+    box-shadow:inset 0 1px 0 #fff9,0 4px 14px #85d9ff22;
+  }
+  body:not(.theme-paper):not(.theme-sun) :is(.manager-view:not(#manager-tuner-view),.app-shell,.settings-sheet,.v61-media-dialog,.v51-preview-dialog,.stage-tone-sheet,.stage-chord-sheet)
+    :is(.btn-danger,.v5-action.danger) {
+    background:linear-gradient(145deg,#ff80a430,#861c482f);
+    border-color:#ff93b84c;
+    color:#ffc8db;
+  }
+  body:not(.theme-paper):not(.theme-sun) #v5-tool-panel .v5-action[data-v5-play][aria-pressed="true"] {
+    background:linear-gradient(145deg,#80dce737,#356f942f);
+    color:#c7f4ff;border-color:#8be1fd88;
+    box-shadow:inset 0 1px 0 #d4f7ff4f;
+  }
+  body:not(.theme-paper):not(.theme-sun) :is(#manager-song-form-view,#manager-sync-view) .manager-form input:not([type="checkbox"]):not([type="hidden"]),
+  body:not(.theme-paper):not(.theme-sun) :is(#manager-song-form-view,#manager-sync-view) .manager-form textarea,
+  body:not(.theme-paper):not(.theme-sun) #v5-tool-panel :is(select,textarea,input:not([type="range"]):not([type="checkbox"])) {
+    background:rgba(6,17,34,.72);border-color:var(--g63-control-line);
+    color:var(--text);box-shadow:inset 0 1px 3px #01061028;
+  }
+
+  /* Stage deliberately uses a stable matte reading plane. Do not affect line
+     measurements or typography widths; only chrome buttons get the lens. */
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) .stage-card,
+  body.stage-live .stage-card {
+    background:#101b2e;
+    border-color:rgba(169,209,242,.19);
+    box-shadow:0 8px 20px #01060e30!important;
+  }
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) .stage-card .sheet-body,
+  body.stage-live .stage-card .sheet-body {
+    color:#eaf4ff;
+  }
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) .stage-card .cif-chord,
+  body.stage-live .stage-card .cif-chord {color:#a9e5ff}
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) .stage-card .cif-sec,
+  body.stage-live .stage-card .cif-sec {color:#c9c2ff}
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) :is(.stage-toolbar,.thumb-bar),
+  body.stage-live :is(.stage-toolbar,.thumb-bar) {
+    background:linear-gradient(150deg,#1e3450,#132239 65%,#232c48)!important;
+    border-color:rgba(174,217,248,.25);
+    box-shadow:var(--g63-bevel),0 8px 24px #0208154c;
+  }
+  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    body.manager-stage-active:not(.theme-paper):not(.theme-sun) :is(.stage-toolbar,.thumb-bar),
+    body.stage-live :is(.stage-toolbar,.thumb-bar) {
+      background:linear-gradient(150deg,rgba(33,58,83,.88),rgba(14,29,48,.87) 66%,rgba(41,43,75,.85))!important;
+      backdrop-filter:blur(8px) saturate(130%)!important;
+      -webkit-backdrop-filter:blur(8px) saturate(130%)!important;
+    }
+  }
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) :is(.manager-stage-actions>button,.stage-more-menu>summary,.thumb-bar .speed-step,.thumb-bar #stage-prev,.thumb-bar #stage-next),
+  body.stage-live :is(.manager-stage-actions>button,.stage-more-menu>summary,.thumb-bar .speed-step,.thumb-bar #stage-prev,.thumb-bar #stage-next) {
+    border-color:var(--g63-control-line);background:var(--g63-control-face);box-shadow:var(--g63-bevel);
+  }
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) .thumb-bar .scroll-speed-control #stage-scroll,
+  body.stage-live .thumb-bar .scroll-speed-control #stage-scroll {
+    color:#0c243e;background:var(--g63-primary-face);border-color:#d8efff6d;
+    box-shadow:inset 0 1px 0 #fff8;
+  }
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) .thumb-bar .scroll-speed-control #stage-scroll.is-running,
+  body.stage-live .thumb-bar .scroll-speed-control #stage-scroll.is-running {
+    background:#254965;color:#d1f4ff!important;border-color:#91ddff!important;
+  }
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) .stage-audio-tools,
+  body.stage-live .stage-audio-tools {
+    background:#0b1629;border-color:#93c5f32b;
+  }
+  body.manager-stage-active:not(.theme-paper):not(.theme-sun) .stage-card .s-badge:is(.teal,.rust),
+  body.stage-live .stage-card .s-badge:is(.teal,.rust) {color:#b1eaff;background:#74c5f219;border-color:#74c5f233}
+
+  /* Sheets and menus: one thicker translucent layer, bounded to the dialog.
+     Tuner-specific tuning sheet is intentionally owned by the tuner agent. */
+  body:not(.theme-paper):not(.theme-sun) :is(.settings-sheet,.stage-tone-sheet,.stage-chord-sheet,.stage-more-panel,.manager-menu-panel,.manager-guide-controls,.v51-preview-dialog,.v61-media-dialog,.modal-box) {
+    --text:var(--g63-ink);
+    --text-muted:var(--g63-secondary);
+    --accent:var(--g63-frost);
+    --accent-dim:rgba(119,202,252,.14);
+    --surface:#101c32;
+    --surface-solid:#111d31;
+    --surface-elev:#1c304b;
+    --bg-solid:#0b1425;
+    --primary-bg:var(--g63-ice);
+    --primary-ink:#10203a;
+    --border:var(--g63-line);
+    --border-strong:var(--g63-outline);
+    background:linear-gradient(152deg,#233b55,#142740 45%,#142139 84%,#252745)!important;
+    color:var(--g63-ink);
+    border-color:var(--g63-outline);
+    box-shadow:var(--g63-bevel),0 16px 48px #01030b8a;
+  }
+  @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+    body:not(.theme-paper):not(.theme-sun) :is(.settings-sheet,.stage-tone-sheet,.stage-chord-sheet,.stage-more-panel,.manager-menu-panel,.manager-guide-controls,.v51-preview-dialog,.v61-media-dialog,.modal-box) {
+      background:linear-gradient(152deg,rgba(35,61,85,.93),rgba(19,39,62,.93) 42%,rgba(17,30,50,.94) 83%,rgba(42,42,71,.93))!important;
+      backdrop-filter:blur(11px) saturate(135%)!important;
+      -webkit-backdrop-filter:blur(11px) saturate(135%)!important;
+    }
+  }
+  body:not(.theme-paper):not(.theme-sun) .v61-media-dialog .v51-preview-status {
+    background:rgba(18,33,53,.96);color:var(--g63-ice);
+  }
+  body:not(.theme-paper):not(.theme-sun) :is(.settings-close,.stage-sheet-close) {background:var(--g63-control-face);border-color:var(--g63-outline);color:var(--g63-ice)}
+  body:not(.theme-paper):not(.theme-sun) .settings-action b {color:var(--g63-frost)}
+  body:not(.theme-paper):not(.theme-sun) :is(.settings-backdrop,.stage-tone-sheet-backdrop,.stage-chord-backdrop) {background:rgba(1,8,20,.66)}
+
+  @media(hover:hover) {
+    body:not(.theme-paper):not(.theme-sun) .manager-song-row:hover {background:linear-gradient(105deg,rgba(83,151,198,.15),rgba(14,31,51,.47) 68%);border-color:rgba(162,214,250,.23)}
+    body:not(.theme-paper):not(.theme-sun) .v5-tool-tile:hover {border-color:var(--tool-tint);transform:translateY(-2px)}
+    body:not(.theme-paper):not(.theme-sun) .home-shortcuts>button:hover .home-shortcut-icon {transform:translateY(-2px)}
+    body:not(.theme-paper):not(.theme-sun) .global-nav-item:not(.active):hover {background:rgba(171,216,255,.15);color:#f1faff}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    .manager-view:not(#manager-tuner-view):not(.hidden) {
+      animation:g63-appear .24s var(--g63-ease) both;
+    }
+    @keyframes g63-appear {from{opacity:.65;translate:0 5px}to{opacity:1;translate:0 0}}
+  }
+  @media(prefers-reduced-motion:reduce) {
+    :is(.global-nav-item,.home-shortcut-icon,.v5-tool-tile,.home-suggestion-card) {transition:none!important;animation:none!important}
+  }
+  @media(prefers-reduced-transparency:reduce) {
+    body:not(.theme-paper):not(.theme-sun) :is(.global-header,.global-nav,.settings-sheet,.stage-tone-sheet,.stage-chord-sheet,.stage-more-panel,.manager-menu-panel,.manager-guide-controls,.v51-preview-dialog,.v61-media-dialog,.modal-box,.stage-toolbar,.thumb-bar) {
+      background:#14263e!important;
+      backdrop-filter:none!important;
+      -webkit-backdrop-filter:none!important;
+    }
+    body:not(.theme-paper):not(.theme-sun) :is(.home-search,.v6-home-stats,.home-continue-card,.home-suggestion-card,.v6-library-filter-surface,.manager-create-playlist,.manager-playlist-card,.v5-tool-panel,.v5-tool-tile,.v5-classic-tools,.manager-form,.manager-sync-card,.manager-import-panel,.manager-song-row) {
+      background:#15273e!important;
+      border-color:#82b5d94a;
+    }
+  }
+}

@@ -24,7 +24,7 @@ test('V6: design modular e arte local carregados no shell',()=>{
  for(const file of files){assert(html.includes(file),file);assert(sw.includes(file),file);}
  const order=files.slice(0,3).map(file=>html.indexOf(file));
  assert(order[0]<order[1]&&order[1]<order[2]);
- assert(sw.includes('cifracheck-shell-v22'));assert(sw.includes('cifracheck-shell-v21'));
+ assert(sw.includes('cifracheck-shell-v23'));assert(sw.includes('cifracheck-shell-v22'));
 });
 
 test('V6.1: shared rhythm and local media modules load before dependent UI',()=>{
@@ -41,4 +41,12 @@ test('V6.2: dedicated tuner stylesheet and diagnostics are present offline',()=>
  assert(html.includes('styles/v62-tuner.css'));assert(sw.includes('styles/v62-tuner.css'));
  assert(fs.existsSync(path.join(root,'styles/v62-tuner.css')));
  for(const id of ['tuner-capture-status','tuner-input-level','tuner-target-note','tuner-target-frequency','tuner-restart-mic','tuner-v62-pointer'])assert(html.includes('id="'+id+'"'),id);
+});
+
+test('V6.3: anime artwork and glass styles belong to offline shell',()=>{
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const sw=fs.readFileSync(path.join(root,'service-worker.js'),'utf8');
+ for(const style of ['styles/v63-glass.css','styles/v63-tuner.css']){assert(html.includes(style));assert(sw.includes(style));assert(fs.existsSync(path.join(root,style)));}
+ assert(fs.statSync(path.join(root,'tuner-kirei.webp')).size<160*1024);
+ assert(sw.includes('"./tuner-kirei.webp"'));
 });

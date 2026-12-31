@@ -21,6 +21,8 @@
   <link rel="stylesheet" href="./styles/v6-studio.css">
   <link rel="stylesheet" href="./styles/v61-media.css">
   <link rel="stylesheet" href="./styles/v62-tuner.css">
+  <link rel="stylesheet" href="./styles/v63-glass.css">
+  <link rel="stylesheet" href="./styles/v63-tuner.css">
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
@@ -333,6 +335,7 @@
           <span id="tuner-signal-state" class="visually-hidden">Aguardando corda</span>
           <span id="tuner-mode-caption" class="tuner-mode-caption visually-hidden">Auto</span>
         </div>
+        <div class="v63-tuning-face">
         <div class="tuner-readout">
           <div class="tuner-note-line">
             <span class="v62-readout-label">Detectada</span>
@@ -358,14 +361,13 @@
             <path class="v62-gauge-center" d="M144.85 17.9 A128 128 0 0 1 175.15 17.9"/>
             <g class="v62-gauge-ticks"><path d="M53.37 101.92L43.17 97.80" class="v62-gauge-tick v62-gauge-major"/><path d="M53.97 86.71L49.59 84.30" class="v62-gauge-tick"/><path d="M61.61 74.56L57.55 71.65" class="v62-gauge-tick"/><path d="M70.65 63.41L66.95 60.04" class="v62-gauge-tick"/><path d="M80.94 53.40L77.67 49.62" class="v62-gauge-tick"/><path d="M95.69 49.66L89.54 40.54" class="v62-gauge-tick v62-gauge-major"/><path d="M104.69 37.38L102.41 32.93" class="v62-gauge-tick"/><path d="M117.82 31.59L116.08 26.90" class="v62-gauge-tick"/><path d="M131.55 27.39L130.37 22.53" class="v62-gauge-tick"/><path d="M145.67 24.85L145.08 19.89" class="v62-gauge-tick"/><path d="M160.00 30.00L160.00 19.00" class="v62-gauge-tick v62-gauge-major v62-gauge-zero"/><path d="M174.33 24.85L174.92 19.89" class="v62-gauge-tick"/><path d="M188.45 27.39L189.63 22.53" class="v62-gauge-tick"/><path d="M202.18 31.59L203.92 26.90" class="v62-gauge-tick"/><path d="M215.31 37.38L217.59 32.93" class="v62-gauge-tick"/><path d="M224.31 49.66L230.46 40.54" class="v62-gauge-tick v62-gauge-major"/><path d="M239.06 53.40L242.33 49.62" class="v62-gauge-tick"/><path d="M249.35 63.41L253.05 60.04" class="v62-gauge-tick"/><path d="M258.39 74.56L262.45 71.65" class="v62-gauge-tick"/><path d="M266.03 86.71L270.41 84.30" class="v62-gauge-tick"/><path d="M266.63 101.92L276.83 97.80" class="v62-gauge-tick v62-gauge-major"/></g>
             <g id="tuner-v62-pointer" class="v62-gauge-pointer">
-              <path d="M160 13 166 23 160 33 154 23Z" fill="currentColor"/>
-              <path d="M160 30V110" stroke="url(#v62-dial-needle)" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M160 10 165 19 160 29 155 19Z" fill="currentColor"/>
+              <path d="M160 27V47" stroke="url(#v62-dial-needle)" stroke-width="2.4" stroke-linecap="round"/>
             </g>
-            <path class="v62-gauge-reticle" d="M155 48h-4v7M165 48h4v7M155 66h-4v-7M165 66h4v-7"/>
-            <path class="v62-gauge-midline" d="M160 48v18"/>
-            <text class="v62-gauge-zero-label" x="160" y="86" text-anchor="middle">0</text>
+            <path class="v63-gauge-flare" d="M160 5V10M152 7l3 5m13-5-3 5" stroke="#f3fdfa" stroke-width=".9" opacity=".72" stroke-linecap="round"/>
           </svg>
           <div class="v62-gauge-labels"><span>♭ Grave <b>aperte</b></span><span>♯ Aguda <b>afrouxe</b></span></div>
+        </div>
         </div>
         <div id="tuner-verdict" class="tuner-verdict" role="status" aria-live="polite"><span id="tuner-verdict-symbol">◎</span><strong id="tuner-verdict-text">Ative o microfone</strong></div>
         <div class="tuner-meter-scale" id="tuner-meter-scale">
@@ -630,7 +632,7 @@
       </div>
       <button type="button" class="settings-gps-button" id="settings-weather-gps">Usar minha localização</button>
     </div>
-    <div class="settings-info"><strong>Sobre o Caderno</strong><span id="settings-song-count">Repertório local · funciona offline neste aparelho</span><small class="build-version">V6.2 Prisma · v22</small></div>
+    <div class="settings-info"><strong>Sobre o Caderno</strong><span id="settings-song-count">Repertório local · funciona offline neste aparelho</span><small class="build-version">V6.3 Kirei · v23</small></div>
   </section>
 </div>
 

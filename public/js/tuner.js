@@ -163,11 +163,11 @@ function tunerFrameStats(frame) {
   return { rms, peak, valid, db: rms > 0 ? 20 * Math.log10(rms) : -Infinity };
 }
 
-function tunerCaptureState({ contextState, trackState, muted, enabled = true, elapsed = 0, clockAge = 0, frameAge = 0, signalAge = 0 }) {
+function tunerCaptureState({ contextState, trackState, muted, enabled = true, elapsed = 0, clockAge = 0, frameAge = 0, signalAge = 0, healthySignal = false }) {
   if (trackState === "ended" || !enabled || contextState === "closed") return "error";
   if (muted) return "muted";
   if (contextState !== "running" || (elapsed > 850 && clockAge > 700)) return "interrupted";
-  if (elapsed > 1400 && (frameAge > 700 || signalAge > 1400)) return "no-frames";
+  if (elapsed > 1400 && (frameAge > 700 || (!healthySignal && signalAge > 1400))) return "no-frames";
   return "waiting";
 }
 
@@ -297,6 +297,7 @@ function tunerCanRetryConstraints(error) {
   let fallbackBuffer = null;
   let byteBuffer = null, filteredBuffer = null, workletFrame = null;
   let captureTimer = 0, captureStartedAt = 0, lastFrameAt = 0, lastSignalAt = 0, lastClockAt = 0, lastContextTime = 0;
+  let captureHadHealthySignal = false;
   let inputRms = 0, captureState = "idle", retryAudio = false, resumeAttempted = false, resumeInFlight = false;
   let alternateTried = false, activateAlternate = null, inputTrack = null;
   let workletRing = null;
@@ -521,7 +522,7 @@ function tunerCanRetryConstraints(error) {
     const copy = {
       idle: "Microfone desligado", requesting: "Solicitando microfone", waiting: "Microfone ligado · toque uma corda",
       signal: "Sinal recebido · nota reconhecida", weak: "Entrada ativa · nota ainda instável",
-      "no-frames": "Microfone autorizado · sem áudio recebido",
+      "no-frames": "Microfone autorizado · ainda sem sinal",
       interrupted: "Captura interrompida", muted: "Microfone silenciado pelo sistema",
       error: "Microfone indisponível", "wrong-note": "Entrada ativa · outra nota"
     };
@@ -970,7 +971,7 @@ function tunerCanRetryConstraints(error) {
       if (ui.note.textContent === "--") setCaptureState("weak", "Entrada ativa · identificando nota");
       return;
     }
-    candidate = next; lastPitchAt = now; signalRms = rms; smoothedFrequency = reading.frequency;
+    candidate = next; lastPitchAt = now; signalRms = rms; smoothedFrequency = reading.frequency; captureHadHealthySignal = true;
     const clarity = Math.round(reading.confidence * 100);
     ui.quality.textContent = "Clareza " + clarity + "%";
     ui.quality.style.setProperty("--quality", clarity + "%");
@@ -1006,7 +1007,7 @@ function tunerCanRetryConstraints(error) {
     if (stats.peak > 1e-7) lastSignalAt = now;
     updateDiagnostic();
     if (audioContext.state !== "running" || inputTrack?.muted || inputTrack?.readyState === "ended") return;
-    if (stats.peak <= 1e-7 && captureState === "no-frames") return;
+    if (stats.peak <= 1e-7 && captureState === "no-frames" && !captureHadHealthySignal) return;
     const minFreq = state.preset === "chromatic" ? 43 : Math.min(...PRESETS[state.preset].midi.map(frequencyForMidi));
     tunerConditionFrame(frame, audioContext.sampleRate, filteredBuffer, Math.max(28,Math.min(48,minFreq*.52)), 2200);
     const warmup = Math.min(Math.floor(filteredBuffer.length*.18), Math.round(audioContext.sampleRate*.018));
@@ -1020,10 +1021,11 @@ function tunerCanRetryConstraints(error) {
     const diagnosis = tunerCaptureState({
       contextState: context.state, trackState: inputTrack.readyState, muted: inputTrack.muted, enabled: inputTrack.enabled,
       elapsed: now - captureStartedAt, clockAge: now - lastClockAt,
-      frameAge: now - lastFrameAt, signalAge: now - lastSignalAt
+      frameAge: now - lastFrameAt, signalAge: now - lastSignalAt, healthySignal: captureHadHealthySignal
     });
     if (["error","muted","interrupted"].includes(diagnosis)) {
       if (captureState !== diagnosis) {
+        captureHadHealthySignal=false;
         inputRms=0; signalRms=0; updateDiagnostic(true);
         resetReading();
         setCaptureState(diagnosis);
@@ -1061,24 +1063,22 @@ function tunerCanRetryConstraints(error) {
     // Recalculate after this tick so genuine silence is not hidden by a
     // previously active UI. Try one alternate capture graph only; never loop
     // requesting hardware permission.
-    if (now-captureStartedAt > 950 && now-lastSignalAt > 950 && !alternateTried && activateAlternate) {
+    if (now-captureStartedAt > 950 && (now-lastFrameAt>700 || (!captureHadHealthySignal && now-lastSignalAt>950)) && !alternateTried && activateAlternate) {
       alternateTried = true;
       activateAlternate();
     }
-    if (now-captureStartedAt > 1600 && (now-lastFrameAt > 700 || now-lastSignalAt > 1600)) {
-      if (captureState !== "no-frames") {
-        resetReading();
-        setCaptureState("no-frames");
-        verdict("idle","Sem áudio do microfone","!");
-        ui.direction.textContent = "Toque perto do microfone. Se continuar, reinicie a captura.";
-      } else {
-        // consumeCapture may report waiting for an exact-zero frame; hardware
-        // diagnosis always wins until genuine input arrives.
-        setCaptureState("no-frames");
-        verdict("idle","Sem áudio do microfone","!");
-        ui.direction.textContent = "Toque perto do microfone. Se continuar, reinicie a captura.";
-      }
+    // A valid note followed by ordinary silence is a normal tuning pause.
+    // Only stale frames or a session that has never received a clean note need
+    // recovery guidance; a pause between strings must not suggest a fault.
+    const staleFrames = now-lastFrameAt > 700;
+    const neverReceivedNote = !captureHadHealthySignal && now-lastSignalAt > 1600;
+    if (now-captureStartedAt > 1600 && (staleFrames || neverReceivedNote)) {
+      if (captureState !== "no-frames") resetReading();
+      setCaptureState("no-frames", staleFrames ? "Captura sem amostras · confira o microfone" : "Microfone autorizado · ainda sem sinal");
+      verdict("idle",staleFrames?"Sem áudio do microfone":"Aguardando sinal","!");
+      ui.direction.textContent = "Toque perto do microfone. Se continuar, reinicie a captura.";
     }
+
   }
 
   function processAudioFrame(now) {
@@ -1150,7 +1150,7 @@ function tunerCanRetryConstraints(error) {
     if (analyser) { try { analyser.disconnect(); } catch (_) {} analyser = null; } filters.forEach(filter => { try { filter.disconnect(); } catch (_) {} }); filters = []; fallbackBuffer = null; workletRing = null; captureEngine = "Analyser";
     releaseWakeLock();
     signalRms = 0; inputRms = 0; byteBuffer = null; filteredBuffer = null; workletFrame = null;
-    lastFrameAt = lastSignalAt = lastClockAt = 0;
+    lastFrameAt = lastSignalAt = lastClockAt = 0; captureHadHealthySignal=false;
     setCaptureState("idle"); updateDiagnostic(true);
     stringPaths.forEach(path => path.removeAttribute("transform"));
     updateMicButton(false);
@@ -1293,7 +1293,7 @@ function tunerCanRetryConstraints(error) {
         } catch (error) { console.warn("Rota alternativa indisponível:",error); }
       };
 
-      captureStartedAt=performance.now(); lastFrameAt=lastSignalAt=lastClockAt=captureStartedAt;
+      captureStartedAt=performance.now(); lastFrameAt=lastSignalAt=lastClockAt=captureStartedAt; captureHadHealthySignal=false;
       lastContextTime=context.currentTime;
       noiseCalibrationStarted=captureStartedAt; noiseFloor=.00035; candidate=null; referenceMuteUntil=0;
       oneEuro={value:0,derivative:0,time:0}; lastPitchAt=0; inputRms=0;
