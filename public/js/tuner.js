@@ -800,6 +800,8 @@ function tunerCanRetryConstraints(error) {
       }, 3100);
       showTarget(index);
     } catch (error) {
+      // A newly opened microphone cancels the old reference session.
+      if (requestToken !== referenceRequest) return;
       console.error("Falha ao reproduzir o tom de referência:", error);
       setStatus("Não foi possível iniciar o áudio de referência neste navegador.", true);
     }
