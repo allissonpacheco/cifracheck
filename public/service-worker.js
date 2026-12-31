@@ -1,12 +1,12 @@
 "use strict";
-const CACHE_NAME = "cifracheck-shell-v21";
+const CACHE_NAME = "cifracheck-shell-v22";
 const APP_SHELL = [
  "./", "./app-icon.svg", "./studio-hero.webp", "./apple-touch-icon.png", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
  "./data/resenha.json", "./data/songs.json", "./js/app.js", "./js/rhythm-patterns.js", "./js/audio.js", "./js/nylon.js", "./js/chords.js",
  "./js/data.js", "./js/legacy-core.js", "./js/repertoire-media.js", "./js/legacy-manager.js", "./js/legacy-navigation.js",
  "./js/legacy-weather.js", "./js/tuner.js", "./js/tuner-worklet.js", "./js/v5-tools.js",
  "./sounds/nylon/manifest.json", "./sounds/nylon/string-0.mp3", "./sounds/nylon/string-1.mp3", "./sounds/nylon/string-2.mp3", "./sounds/nylon/string-3.mp3", "./sounds/nylon/string-4.mp3", "./sounds/nylon/string-5.mp3",
- "./styles/theme.css", "./styles/tuner.css", "./styles/views.css", "./styles/v5.css", "./styles/v6-tokens.css", "./styles/v6-shell.css", "./styles/v6-studio.css", "./styles/v61-media.css"
+ "./styles/theme.css", "./styles/tuner.css", "./styles/views.css", "./styles/v5.css", "./styles/v6-tokens.css", "./styles/v6-shell.css", "./styles/v6-studio.css", "./styles/v61-media.css", "./styles/v62-tuner.css"
 ];
 // Install UI atomically; audio, catalog and decorative art failures must not prevent PWA recovery.
 const OPTIONAL = APP_SHELL.filter(path=>path.startsWith("./sounds/")||path.startsWith("./data/")||path==="./studio-hero.webp");
@@ -31,7 +31,7 @@ self.addEventListener("install",event=>event.waitUntil((async()=>{
 self.addEventListener("activate",event=>event.waitUntil((async()=>{
  // Keep the immediately preceding version for suspended iOS clients.
  const names=await caches.keys();
- await Promise.all(names.filter(key=>key.startsWith("cifracheck-shell-")&&key!==CACHE_NAME&&key!=="cifracheck-shell-v16"&&key!=="cifracheck-shell-v17"&&key!=="cifracheck-shell-v18"&&key!=="cifracheck-shell-v19"&&key!=="cifracheck-shell-v20").map(key=>caches.delete(key)));
+ await Promise.all(names.filter(key=>key.startsWith("cifracheck-shell-")&&key!==CACHE_NAME&&key!=="cifracheck-shell-v16"&&key!=="cifracheck-shell-v17"&&key!=="cifracheck-shell-v18"&&key!=="cifracheck-shell-v19"&&key!=="cifracheck-shell-v20"&&key!=="cifracheck-shell-v21").map(key=>caches.delete(key)));
  await self.clients.claim();
 })()));
 self.addEventListener("fetch", event => {

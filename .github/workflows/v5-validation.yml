@@ -24,9 +24,11 @@ jobs:
       - name: Install browser test dependency
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - name: UI and offline smoke test using synthetic repertoire
         run: node tests/v5-browser.js
+      - name: WebKit tuner smoke test with synthetic microphone
+        run: node tests/v62-webkit.js
       - name: Browser screenshots
         if: always()
         uses: actions/upload-artifact@v4

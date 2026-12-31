@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="./styles/v6-shell.css">
   <link rel="stylesheet" href="./styles/v6-studio.css">
   <link rel="stylesheet" href="./styles/v61-media.css">
+  <link rel="stylesheet" href="./styles/v62-tuner.css">
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
@@ -325,34 +326,62 @@
         </button>
       </header>
 
-      <section class="tuner-meter-panel" aria-label="Leitura de afinação">
+      <section class="tuner-meter-panel" aria-label="Leitura de afinação" data-capture-state="idle">
         <div class="tuner-meter-topline">
-          <span class="tuner-meter-live-dot" aria-hidden="true"></span><span id="tuner-signal-state">Aguardando corda</span>
+          <div class="v62-capture-pill"><span class="tuner-meter-live-dot" aria-hidden="true"></span><span id="tuner-capture-status" role="status" aria-live="polite">Microfone desligado</span></div>
+          <div class="v62-input-pill" aria-label="Nível de entrada do microfone"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h2l3-6 3 12 3-12 3 6h4"/></svg><span id="tuner-input-level">— dB</span></div>
+          <span id="tuner-signal-state" class="visually-hidden">Aguardando corda</span>
           <span id="tuner-mode-caption" class="tuner-mode-caption visually-hidden">Auto</span>
-          <span id="tuner-quality-label" class="tuner-quality-label">Clareza --%</span><span class="tuner-quality-meter" aria-hidden="true"><i id="tuner-quality-bar"></i></span>
         </div>
         <div class="tuner-readout">
           <div class="tuner-note-line">
-            <strong id="tuner-note">--</strong><span id="tuner-readout-separator" hidden>·</span><small id="tuner-frequency"></small>
+            <span class="v62-readout-label">Detectada</span>
+            <strong id="tuner-note">--</strong><span id="tuner-readout-separator" hidden>·</span><small id="tuner-frequency">— Hz</small>
+          </div>
+          <div class="v62-cents-readout">
+            <span id="tuner-cents" class="tuner-cents-pill" aria-label="Desvio em cents">--</span>
+            <span class="v62-readout-label">desvio</span>
           </div>
           <div class="tuner-readout-detail">
-            <span id="tuner-cents" class="tuner-cents-pill" aria-label="Desvio em cents">--</span>
-            <div id="tuner-verdict" class="tuner-verdict" role="status" aria-live="polite"><span id="tuner-verdict-symbol">◎</span><strong id="tuner-verdict-text">Toque uma corda</strong></div>
+            <span class="v62-readout-label">Corda alvo</span>
+            <strong id="tuner-target-note">E2</strong><small id="tuner-target-frequency">82,4 Hz</small>
           </div>
         </div>
+        <div class="v62-gauge" aria-hidden="true">
+          <svg class="v62-gauge-dial" viewBox="0 0 320 110">
+            <defs>
+              <linearGradient id="v62-dial-light"><stop stop-color="#f1b77e" stop-opacity=".58"/><stop offset=".4" stop-color="#c4abff" stop-opacity=".8"/><stop offset=".5" stop-color="#aaf9d9"/><stop offset=".6" stop-color="#c4abff" stop-opacity=".8"/><stop offset="1" stop-color="#ef95b7" stop-opacity=".58"/></linearGradient>
+              <linearGradient id="v62-dial-needle" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+            </defs>
+            <path class="v62-gauge-track" d="M41.32 97.05 A128 128 0 0 1 278.68 97.05"/>
+            <path class="v62-gauge-light" d="M41.32 97.05 A128 128 0 0 1 278.68 97.05" stroke="url(#v62-dial-light)"/>
+            <path class="v62-gauge-center" d="M144.85 17.9 A128 128 0 0 1 175.15 17.9"/>
+            <g class="v62-gauge-ticks"><path d="M53.37 101.92L43.17 97.80" class="v62-gauge-tick v62-gauge-major"/><path d="M53.97 86.71L49.59 84.30" class="v62-gauge-tick"/><path d="M61.61 74.56L57.55 71.65" class="v62-gauge-tick"/><path d="M70.65 63.41L66.95 60.04" class="v62-gauge-tick"/><path d="M80.94 53.40L77.67 49.62" class="v62-gauge-tick"/><path d="M95.69 49.66L89.54 40.54" class="v62-gauge-tick v62-gauge-major"/><path d="M104.69 37.38L102.41 32.93" class="v62-gauge-tick"/><path d="M117.82 31.59L116.08 26.90" class="v62-gauge-tick"/><path d="M131.55 27.39L130.37 22.53" class="v62-gauge-tick"/><path d="M145.67 24.85L145.08 19.89" class="v62-gauge-tick"/><path d="M160.00 30.00L160.00 19.00" class="v62-gauge-tick v62-gauge-major v62-gauge-zero"/><path d="M174.33 24.85L174.92 19.89" class="v62-gauge-tick"/><path d="M188.45 27.39L189.63 22.53" class="v62-gauge-tick"/><path d="M202.18 31.59L203.92 26.90" class="v62-gauge-tick"/><path d="M215.31 37.38L217.59 32.93" class="v62-gauge-tick"/><path d="M224.31 49.66L230.46 40.54" class="v62-gauge-tick v62-gauge-major"/><path d="M239.06 53.40L242.33 49.62" class="v62-gauge-tick"/><path d="M249.35 63.41L253.05 60.04" class="v62-gauge-tick"/><path d="M258.39 74.56L262.45 71.65" class="v62-gauge-tick"/><path d="M266.03 86.71L270.41 84.30" class="v62-gauge-tick"/><path d="M266.63 101.92L276.83 97.80" class="v62-gauge-tick v62-gauge-major"/></g>
+            <g id="tuner-v62-pointer" class="v62-gauge-pointer">
+              <path d="M160 13 166 23 160 33 154 23Z" fill="currentColor"/>
+              <path d="M160 30V110" stroke="url(#v62-dial-needle)" stroke-width="2.4" stroke-linecap="round"/>
+            </g>
+            <path class="v62-gauge-reticle" d="M155 48h-4v7M165 48h4v7M155 66h-4v-7M165 66h4v-7"/>
+            <path class="v62-gauge-midline" d="M160 48v18"/>
+            <text class="v62-gauge-zero-label" x="160" y="86" text-anchor="middle">0</text>
+          </svg>
+          <div class="v62-gauge-labels"><span>♭ Grave <b>aperte</b></span><span>♯ Aguda <b>afrouxe</b></span></div>
+        </div>
+        <div id="tuner-verdict" class="tuner-verdict" role="status" aria-live="polite"><span id="tuner-verdict-symbol">◎</span><strong id="tuner-verdict-text">Ative o microfone</strong></div>
         <div class="tuner-meter-scale" id="tuner-meter-scale">
-          <span class="tuner-pitch-mark tuner-flat-mark" aria-hidden="true">♭</span>
-          <div class="tuner-track-core" id="tuner-track-core"><canvas id="tuner-canvas" aria-label="Medidor de cents e histórico de afinação recente"></canvas></div>
-          <span class="tuner-pitch-mark tuner-sharp-mark" aria-hidden="true">♯</span>
+          <div class="tuner-track-core" id="tuner-track-core"><canvas id="tuner-canvas" aria-label="Histórico recente do desvio em cents"></canvas></div>
         </div>
         <div class="tuner-meter-guidance">
           <strong id="tuner-instruction" class="visually-hidden"></strong>
           <span id="tuner-direction">Toque uma corda ou ative o microfone</span>
-          <div class="tuner-diagnostic" aria-live="off">
+          <div class="v62-clarity"><span id="tuner-quality-label" class="tuner-quality-label">Clareza --%</span><span class="tuner-quality-meter" aria-hidden="true"><i id="tuner-quality-bar"></i></span></div>
+          <div class="tuner-diagnostic visually-hidden" aria-live="off">
             <span id="tuner-diagnostic-label">Filtro ativo</span>
             <span class="tuner-diagnostic-meter" aria-hidden="true"><i id="tuner-diagnostic-level"></i></span>
           </div>
         </div>
+        <p class="tuner-status visually-hidden" id="tuner-status" role="status" aria-live="polite">O áudio é analisado localmente e não sai deste aparelho.</p>
+        <button type="button" class="v5-action v62-restart" id="tuner-restart-mic" hidden>Reativar microfone</button>
       </section>
 
       <div class="tuner-session">
@@ -367,33 +396,52 @@
           <div class="tuner-string-option"><button type="button" class="tuner-string-button" data-tuner-string="2" aria-label="Selecionar corda D, quarta corda"><span>D</span><small>4ª</small><i aria-hidden="true">✓</i></button></div>
         </div>
         <div class="tuner-headstock-frame"><div class="tuner-instrument-glow" aria-hidden="true"></div>
-          <svg id="tuner-headstock" class="tuner-headstock" viewBox="0 0 220 330" preserveAspectRatio="xMidYMin meet" role="img" aria-labelledby="tuner-headstock-title tuner-headstock-desc">
+          <svg id="tuner-headstock" class="tuner-headstock" viewBox="0 0 220 300" preserveAspectRatio="xMidYMin meet" role="img" aria-labelledby="tuner-headstock-title tuner-headstock-desc">
             <title id="tuner-headstock-title">Violão Morris de nylon</title>
             <desc id="tuner-headstock-desc">Cabeça vazada vermelha. De cima para baixo, Mi grave, Lá, Ré à esquerda; Sol, Si, Mi agudo à direita.</desc>
             <defs>
-              <linearGradient id="morris-red" x2="1" y2="0"><stop stop-color="#630c27"/><stop offset=".26" stop-color="#b5193a"/><stop offset=".6" stop-color="#8c102c"/><stop offset=".95" stop-color="#4a0b22"/></linearGradient>
-              <linearGradient id="morris-ivory" x2="0" y2="1"><stop stop-color="#fff2ce"/><stop offset=".55" stop-color="#cab58c"/><stop offset="1" stop-color="#8c7458"/></linearGradient>
-              <linearGradient id="morris-metal" x2="1" y2="1"><stop stop-color="#e3d7bb"/><stop offset=".5" stop-color="#6f6757"/><stop offset="1" stop-color="#c1ad87"/></linearGradient>
+              <linearGradient id="morris-red" x1="0" y1=".15" x2="1" y2=".85"><stop stop-color="#2c101e"/><stop offset=".12" stop-color="#742c3c"/><stop offset=".28" stop-color="#c35367"/><stop offset=".47" stop-color="#a12b45"/><stop offset=".72" stop-color="#73203e"/><stop offset=".94" stop-color="#3b1329"/><stop offset="1" stop-color="#1b101d"/></linearGradient>
+              <linearGradient id="morris-bloom" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb3bc" stop-opacity=".6"/><stop offset=".18" stop-color="#f7b1d2" stop-opacity=".04"/><stop offset=".75" stop-color="#05040b" stop-opacity=".3"/><stop offset="1" stop-color="#ae91e9" stop-opacity=".55"/></linearGradient>
+              <linearGradient id="morris-lacquer" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff1e0" stop-opacity=".18"/><stop offset=".25" stop-color="#ffe5e9" stop-opacity=".025"/><stop offset=".9" stop-color="#0b0409" stop-opacity=".1"/><stop offset="1" stop-color="#0b0409" stop-opacity=".48"/></linearGradient>
+              <pattern id="morris-grain" width="27" height="104" patternUnits="userSpaceOnUse"><path d="M3 -8C11 18 -1 38 5 63S12 93 5 112M13 -4C19 27 8 48 14 81s-4 23 -1 29M23 -12c-6 24 5 48 0 65s-4 41 0 58" fill="none" stroke="#f0b0a0" stroke-width=".7" opacity=".13"/><path d="M8 -4Q4 39 9 67T8 112M18 -9Q25 30 17 59T19 110" fill="none" stroke="#260d1b" stroke-width=".85" opacity=".4"/></pattern>
+              <linearGradient id="morris-slot" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#09060d"/><stop offset=".2" stop-color="#1b101a"/><stop offset=".78" stop-color="#09060d"/><stop offset="1" stop-color="#4b2635"/></linearGradient>
+              <linearGradient id="morris-edge" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f6b49f"/><stop offset=".42" stop-color="#a76268"/><stop offset="1" stop-color="#55304f"/></linearGradient>
+              <linearGradient id="morris-ivory" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff8e1"/><stop offset=".25" stop-color="#e6d4aa"/><stop offset=".61" stop-color="#a79272"/><stop offset=".84" stop-color="#7c6d61"/><stop offset="1" stop-color="#d3bb90"/></linearGradient>
+              <radialGradient id="morris-peg" cx=".33" cy=".21" r=".82"><stop stop-color="#fff5d4"/><stop offset=".38" stop-color="#deca9f"/><stop offset=".77" stop-color="#a28f73"/><stop offset="1" stop-color="#695863"/></radialGradient>
+              <radialGradient id="morris-cap" cx=".28" cy=".2" r=".9"><stop stop-color="#d9ddd0"/><stop offset=".4" stop-color="#aaa193"/><stop offset=".75" stop-color="#655b5d"/><stop offset="1" stop-color="#46323e"/></radialGradient>
+              <linearGradient id="morris-metal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f9e7c3"/><stop offset=".25" stop-color="#a9a094"/><stop offset=".5" stop-color="#5c5357"/><stop offset=".78" stop-color="#e4d6bd"/><stop offset="1" stop-color="#786761"/></linearGradient>
               <linearGradient id="morris-neck" x2="1" y2="0"><stop stop-color="#171719"/><stop offset=".48" stop-color="#353035"/><stop offset="1" stop-color="#171719"/></linearGradient>
               <mask id="morris-slots"><rect width="220" height="330" fill="white"/><rect x="55" y="67" width="31" height="158" rx="15" fill="black"/><rect x="134" y="67" width="31" height="158" rx="15" fill="black"/></mask>
             </defs>
-            <path d="M37 36 Q59 29 74 10 Q85 1 110 8 Q135 1 146 10 Q161 29 183 36 L181 220 Q180 237 167 250 L160 266 H60 L53 250 Q40 237 39 220 Z" fill="url(#morris-red)" stroke="#b85b68" stroke-width="1.5" mask="url(#morris-slots)"/>
-            <path d="M60 266H160L164 330H56Z" fill="url(#morris-neck)" stroke="#b5a082" stroke-width="1"/>
-            <path d="M58 294H162M56 322H164" stroke="#c3b7a0" stroke-width="1.8"/>
-            <text x="110" y="42" text-anchor="middle" fill="#e9cb91" font-family="system-ui,sans-serif" font-size="17" font-style="italic" font-weight="800">Morris</text>
-            <rect x="60" y="257" width="100" height="10" rx="2" fill="url(#morris-ivory)" stroke="#f6e0b4"/>
-            <g data-peg="0" class="tuner-tuner"><rect x="55" y="87" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 96 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="96" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="27" cy="96" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
-            <g data-peg="1" class="tuner-tuner"><rect x="55" y="142" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 151 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="151" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="27" cy="151" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
-            <g data-peg="2" class="tuner-tuner"><rect x="55" y="197" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 206 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="206" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="27" cy="206" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
-            <g data-peg="3" class="tuner-tuner"><rect x="134" y="87" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 96 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="96" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="193" cy="96" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
-            <g data-peg="4" class="tuner-tuner"><rect x="134" y="142" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 151 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="151" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="193" cy="151" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
-            <g data-peg="5" class="tuner-tuner"><rect x="134" y="197" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 206 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="206" rx="11" ry="15" fill="url(#morris-ivory)" stroke="#b3a181"/><circle cx="193" cy="206" r="6" fill="url(#morris-metal)" stroke="#e1d4b7"/></g>
-            <path class="tuner-string tuner-string-0" data-string-path="0" d="M79 96 L70 261 L60 330" fill="none" stroke="#ddc9a5" stroke-width="2.65" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-1" data-string-path="1" d="M80 151 L86 261 L80 330" fill="none" stroke="#ddc9a5" stroke-width="2.2" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-2" data-string-path="2" d="M81 206 L102 261 L100 330" fill="none" stroke="#ddc9a5" stroke-width="1.8" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-3" data-string-path="3" d="M139 96 L118 261 L120 330" fill="none" stroke="#f5ead9" stroke-width="1.45" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-4" data-string-path="4" d="M149 151 L134 261 L140 330" fill="none" stroke="#f5ead9" stroke-width="1.2" stroke-linecap="round"/>
-            <path class="tuner-string tuner-string-5" data-string-path="5" d="M160 206 L150 261 L160 330" fill="none" stroke="#f5ead9" stroke-width="0.95" stroke-linecap="round"/>
+            <path d="M37 36 Q59 29 74 10 Q85 1 110 8 Q135 1 146 10 Q161 29 183 36 L181 220 Q180 237 167 250 L160 266 H60 L53 250 Q40 237 39 220 Z" fill="url(#morris-red)" stroke="url(#morris-edge)" stroke-width="2" mask="url(#morris-slots)"/>
+            <path d="M37 36 Q59 29 74 10 Q85 1 110 8 Q135 1 146 10 Q161 29 183 36 L181 220 Q180 237 167 250 L160 266 H60 L53 250 Q40 237 39 220 Z" fill="url(#morris-grain)" mask="url(#morris-slots)"/>
+            <path d="M37 36 Q59 29 74 10 Q85 1 110 8 Q135 1 146 10 Q161 29 183 36 L181 220 Q180 237 167 250 L160 266 H60 L53 250 Q40 237 39 220 Z" fill="url(#morris-lacquer)" mask="url(#morris-slots)"/>
+            <path d="M42 39Q63 32 78 13Q88 7 110 13Q132 7 142 13Q157 32 178 39L176 218Q175 233 163 245" fill="none" stroke="url(#morris-bloom)" stroke-width="1.1"/>
+            <g fill="url(#morris-slot)" stroke="#8f525c" stroke-width=".8">
+              <rect x="55" y="67" width="31" height="158" rx="15"/>
+              <rect x="134" y="67" width="31" height="158" rx="15"/>
+            </g>
+            <path d="M60 71Q57 76 57 91V204Q57 219 66 222M139 71Q136 76 136 91V204Q136 219 145 222" fill="none" stroke="#eda4aa" stroke-opacity=".3" stroke-width="1.2"/>
+            <path d="M40 43 42 215Q42 233 56 248" stroke="#fff3d7" stroke-width="1" stroke-linecap="round" opacity=".24" fill="none"/>
+            <path d="M60 266H160L163 300H57Z" fill="url(#morris-neck)" stroke="#826c68" stroke-width="1.3"/>
+            <path d="M59 293H161" stroke="#c8bba6" stroke-width="1.6"/>
+            <path d="M59 293H161" stroke="#fff5e0" stroke-width=".6" transform="translate(0 -1)"/>
+            <text x="110" y="42" text-anchor="middle" fill="#f1d4a3" stroke="#502b31" stroke-width=".27" paint-order="stroke" font-family="Georgia,serif" font-size="18" font-style="italic" font-weight="700">Morris</text>
+            <path d="M87 48h46" stroke="#d3aa8d" stroke-width=".8" opacity=".6"/>
+            <rect x="60" y="257" width="100" height="10" rx="2" fill="url(#morris-ivory)" stroke="#e8d4ae"/>
+            <path d="M62 259h96" stroke="#fff1c4" opacity=".68"/>
+            <g data-peg="0" class="tuner-tuner"><rect x="55" y="87" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 96 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="96" rx="11" ry="15" fill="url(#morris-peg)" stroke="#dfc5a0" stroke-width=".9"/><circle cx="27" cy="96" r="6" fill="url(#morris-cap)" stroke="#e1d4b7" stroke-width="1"/></g>
+            <g data-peg="1" class="tuner-tuner"><rect x="55" y="142" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 151 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="151" rx="11" ry="15" fill="url(#morris-peg)" stroke="#dfc5a0" stroke-width=".9"/><circle cx="27" cy="151" r="6" fill="url(#morris-cap)" stroke="#e1d4b7" stroke-width="1"/></g>
+            <g data-peg="2" class="tuner-tuner"><rect x="55" y="197" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 27 206 H 55" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="27" cy="206" rx="11" ry="15" fill="url(#morris-peg)" stroke="#dfc5a0" stroke-width=".9"/><circle cx="27" cy="206" r="6" fill="url(#morris-cap)" stroke="#e1d4b7" stroke-width="1"/></g>
+            <g data-peg="3" class="tuner-tuner"><rect x="134" y="87" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 96 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="96" rx="11" ry="15" fill="url(#morris-peg)" stroke="#dfc5a0" stroke-width=".9"/><circle cx="193" cy="96" r="6" fill="url(#morris-cap)" stroke="#e1d4b7" stroke-width="1"/></g>
+            <g data-peg="4" class="tuner-tuner"><rect x="134" y="142" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 151 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="151" rx="11" ry="15" fill="url(#morris-peg)" stroke="#dfc5a0" stroke-width=".9"/><circle cx="193" cy="151" r="6" fill="url(#morris-cap)" stroke="#e1d4b7" stroke-width="1"/></g>
+            <g data-peg="5" class="tuner-tuner"><rect x="134" y="197" width="31" height="18" rx="3" fill="url(#morris-ivory)" stroke="#8c6f53"/><path d="M 193 206 H 165" stroke="url(#morris-metal)" stroke-width="5"/><ellipse cx="193" cy="206" rx="11" ry="15" fill="url(#morris-peg)" stroke="#dfc5a0" stroke-width=".9"/><circle cx="193" cy="206" r="6" fill="url(#morris-cap)" stroke="#e1d4b7" stroke-width="1"/></g>
+            <path class="tuner-string tuner-string-0" data-string-path="0" d="M79 96 L70 261 L65 300" fill="none" stroke="#ddc9a5" stroke-width="2.65" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-1" data-string-path="1" d="M80 151 L86 261 L83 300" fill="none" stroke="#ddc9a5" stroke-width="2.2" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-2" data-string-path="2" d="M81 206 L102 261 L101 300" fill="none" stroke="#ddc9a5" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-3" data-string-path="3" d="M139 96 L118 261 L119 300" fill="none" stroke="#f5ead9" stroke-width="1.45" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-4" data-string-path="4" d="M149 151 L134 261 L137 300" fill="none" stroke="#f5ead9" stroke-width="1.2" stroke-linecap="round"/>
+            <path class="tuner-string tuner-string-5" data-string-path="5" d="M160 206 L150 261 L155 300" fill="none" stroke="#f5ead9" stroke-width="0.95" stroke-linecap="round"/>
             <circle class="tuner-string-indicator" data-string-indicator="0" cx="79" cy="96" r="5"/>
             <circle class="tuner-string-indicator" data-string-indicator="1" cx="80" cy="151" r="5"/>
             <circle class="tuner-string-indicator" data-string-indicator="2" cx="81" cy="206" r="5"/>
@@ -417,7 +465,6 @@
         </button>
         <button type="button" id="tuner-reference-toggle" class="tuner-reference-button" aria-label="Tocar tom de referência" title="Ouvir a corda de referência"><span aria-hidden="true">♪</span><strong id="tuner-reference-label">Ouvir E2</strong></button>
       </footer>
-      <p class="tuner-status visually-hidden" id="tuner-status" role="status" aria-live="polite">O áudio é analisado localmente e não sai deste aparelho.</p>
     </div>
   </section>
 
@@ -581,7 +628,7 @@
       </div>
       <button type="button" class="settings-gps-button" id="settings-weather-gps">Usar minha localização</button>
     </div>
-    <div class="settings-info"><strong>Sobre o Caderno</strong><span id="settings-song-count">Repertório local · funciona offline neste aparelho</span><small class="build-version">V6.1 Nocturne · v21</small></div>
+    <div class="settings-info"><strong>Sobre o Caderno</strong><span id="settings-song-count">Repertório local · funciona offline neste aparelho</span><small class="build-version">V6.2 Prisma · v22</small></div>
   </section>
 </div>
 

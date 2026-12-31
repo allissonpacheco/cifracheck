@@ -24,7 +24,7 @@ test('V6: design modular e arte local carregados no shell',()=>{
  for(const file of files){assert(html.includes(file),file);assert(sw.includes(file),file);}
  const order=files.slice(0,3).map(file=>html.indexOf(file));
  assert(order[0]<order[1]&&order[1]<order[2]);
- assert(sw.includes('cifracheck-shell-v21'));assert(sw.includes('cifracheck-shell-v20'));
+ assert(sw.includes('cifracheck-shell-v22'));assert(sw.includes('cifracheck-shell-v21'));
 });
 
 test('V6.1: shared rhythm and local media modules load before dependent UI',()=>{
@@ -33,4 +33,12 @@ test('V6.1: shared rhythm and local media modules load before dependent UI',()=>
  assert(app.indexOf('rhythm-patterns.js')<app.indexOf('chords.js'));
  assert(app.indexOf('repertoire-media.js')<app.indexOf('legacy-manager.js'));
  for(const asset of ['js/rhythm-patterns.js','js/repertoire-media.js','styles/v61-media.css']){assert(sw.includes(asset));assert(fs.existsSync(path.join(root,asset)));}
+});
+
+test('V6.2: dedicated tuner stylesheet and diagnostics are present offline',()=>{
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const sw=fs.readFileSync(path.join(root,'service-worker.js'),'utf8');
+ assert(html.includes('styles/v62-tuner.css'));assert(sw.includes('styles/v62-tuner.css'));
+ assert(fs.existsSync(path.join(root,'styles/v62-tuner.css')));
+ for(const id of ['tuner-capture-status','tuner-input-level','tuner-target-note','tuner-target-frequency','tuner-restart-mic','tuner-v62-pointer'])assert(html.includes('id="'+id+'"'),id);
 });
