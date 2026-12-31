@@ -847,7 +847,7 @@ window.CifraAudio = { setSessionType(type) { if (!("audioSession" in navigator))
   }
 
   function meaningfulStageMutation(records) {
-    const managerUi = ".preview-strip, .stage-audio-tools, .stage-chords-details, .manager-stage-actions, .manager-audio-guide";
+    const managerUi = ".preview-strip, .stage-audio-tools, .stage-chords-details, .manager-stage-actions, .manager-audio-guide, .v61-stage-media";
     return records.some(record => {
       if (record.target.nodeType === Node.ELEMENT_NODE && record.target.closest(managerUi)) return false;
       const changedNodes = [...record.addedNodes, ...record.removedNodes];

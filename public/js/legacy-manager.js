@@ -1006,10 +1006,14 @@
     const index = Math.max(0, sequence.findIndex(song => song.id === state.selectedId));
     playbackContext.index = index;
     const playlist = playlists.find(item => item.id === playbackContext.playlistId);
-    bar.innerHTML = '<button type="button" class="btn" data-playlist-step="-1" ' + (index <= 0 ? "disabled" : "") + '>‹ Anterior</button>' +
-      '<span class="manager-playlist-position">' + (index + 1) + "/" + sequence.length + '</span>' +
-      '<button type="button" class="btn btn-primary" data-playlist-step="1" ' + (index >= sequence.length - 1 ? "disabled" : "") + '>Próxima ›</button>' +
-      '<small>' + escapeHtml(playlist ? playlist.name : "") + "</small>";
+    const playbackSignature = JSON.stringify([playbackContext.playlistId, index, sequence.length, playlist?.name || ""]);
+    if (bar.dataset.signature !== playbackSignature) {
+      bar.dataset.signature = playbackSignature;
+      bar.innerHTML = '<button type="button" class="btn" data-playlist-step="-1" ' + (index <= 0 ? "disabled" : "") + '>‹ Anterior</button>' +
+        '<span class="manager-playlist-position">' + (index + 1) + "/" + sequence.length + '</span>' +
+        '<button type="button" class="btn btn-primary" data-playlist-step="1" ' + (index >= sequence.length - 1 ? "disabled" : "") + '>Próxima ›</button>' +
+        '<small>' + escapeHtml(playlist ? playlist.name : "") + "</small>";
+    }
     bar.classList.remove("hidden");
     document.body.classList.add("playlist-playing");
   }
@@ -1119,7 +1123,10 @@
     }
     const activeSong = getSong(state.selectedId);
     const favoriteAction = toolbar && toolbar.querySelector('[data-stage-action="favorite"]');
-    if (favoriteAction && activeSong) favoriteAction.textContent = activeSong.favorite ? "★ Favorita" : "☆ Favoritar";
+    if (favoriteAction && activeSong) {
+      const label = activeSong.favorite ? "★ Favorita" : "☆ Favoritar";
+      if (favoriteAction.textContent !== label) favoriteAction.textContent = label;
+    }
     syncStageScrollAction();
     root.querySelectorAll(".stage-card").forEach(card => {
       const body = card.querySelector(".sheet-body");
@@ -1807,6 +1814,7 @@
     const artworkAttribution=describeArtwork(match);
     const safeSpotify=typeof song.spotifyUrl==="string"&&/^https:\/\/open\.spotify\.com\/(?:track|album|search)\//i.test(song.spotifyUrl)?song.spotifyUrl:media().serviceLink(song);
     const originalHref=escapeHtml(safeSpotify);
+    const originalLabel=/^https:\/\/open\.spotify\.com\/track\//i.test(safeSpotify)?"Abrir faixa no Spotify ↗":"Buscar música no Spotify ↗";
     const refHref=escapeHtml(media().serviceLink(song,true));
     const refButton=song.refArtist&&song.refArtist!==song.artist?'<a class="v5-action" href="'+refHref+'" target="_blank" rel="noopener noreferrer">Buscar versão de referência ↗</a>':"";
     dialog.innerHTML='<div class="v51-preview-dialog-head"><span class="v51-preview-kicker">MÍDIA DA FAIXA</span><button type="button" class="v5-action" data-preview-close aria-label="Fechar">×</button></div>'+
@@ -1814,7 +1822,7 @@
       '<section class="v61-media-section"><strong>Prévia da música</strong><p>'+(record?'Trecho de áudio salvo neste aparelho. Não é o guia gravado nem a batida de treino.':'Nenhum trecho da faixa foi salvo. Adicione um áudio do seu acervo para ouvir aqui, inclusive offline.')+'</p>'+
       (record?'<button type="button" class="v5-action primary" data-preview-play>▶ Ouvir prévia salva</button><progress class="v61-preview-progress" data-preview-progress="'+escapeHtml(song.id)+'" max="1" value="0"></progress><div class="v61-media-actions"><button type="button" class="v5-action" data-preview-download>Baixar arquivo</button><button type="button" class="v5-action" data-preview-delete>Remover prévia</button></div>':"")+
       '<button type="button" class="v5-action '+(!record?'primary':'')+'" data-preview-import>'+(record?"Trocar o trecho salvo":"Importar trecho de áudio")+' · até 30 s</button>'+
-      '<a class="v5-action v61-original-link" href="'+originalHref+'" target="_blank" rel="noopener noreferrer">Ouvir original no Spotify ↗</a>'+refButton+'</section>'+
+      '<a class="v5-action v61-original-link" href="'+originalHref+'" target="_blank" rel="noopener noreferrer">'+originalLabel+'</a>'+refButton+'</section>'+
       '<section class="v61-media-section"><strong>Capa da faixa</strong><p class="v61-cover-source">'+artworkAttribution+'</p><button type="button" class="v5-action" data-cover-import>Escolher capa</button><div class="v61-media-actions"><button type="button" class="v5-action" data-cover-download hidden>Baixar capa</button><button type="button" class="v5-action" data-cover-delete hidden>Remover capa local</button></div></section>'+
       '<section class="v61-media-section v61-practice-separate"><strong>Treino e guia</strong><p>Separados da prévia da música.</p><button type="button" class="v5-action" data-preview-record>Abrir guia de gravação</button><button type="button" class="v5-action" data-preview-harmony>Treinar harmonia e batida</button></section>'+
       '<p class="v61-media-local-note">Prévia e capa importadas ficam neste aparelho e entram no backup JSON manual; não são enviadas ao Supabase.</p><p role="status" class="v51-preview-status"></p>'+
@@ -2297,7 +2305,15 @@
       closeStageChordSheet();
     }
   });
-  const observer = new MutationObserver(() => requestAnimationFrame(injectStageTools));
+  // Countdown, audio progress and artwork update inside their own controls.
+  // Do not re-measure chord layout on every small UI update.
+  let stageInjectionPending = false;
+  const stageUi = ".preview-strip,.manager-stage-actions,.manager-audio-guide,.v61-stage-media,.stage-chords-details,.stage-audio-tools";
+  const observer = new MutationObserver(records => {
+    if(stageInjectionPending || !records.some(record => !record.target.closest?.(stageUi))) return;
+    stageInjectionPending = true;
+    requestAnimationFrame(() => { stageInjectionPending = false; injectStageTools(); });
+  });
   observer.observe(document.getElementById("stage-root"), { childList: true, subtree: true });
   window.addEventListener("resize", () => requestAnimationFrame(injectStageTools));
   const scrollToggle = document.getElementById("stage-scroll");

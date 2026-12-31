@@ -986,7 +986,8 @@ function updateV3Mini() {
   const s = seq[Math.max(0, Math.min(v3Index, seq.length - 1))];
   const proc = processStageSong(getMasterSong(s));
   const counter = document.querySelector(".stage-position");
-  if (counter) counter.textContent = (v3Index + 1) + "/" + seq.length;
+  const counterText = (v3Index + 1) + "/" + seq.length;
+  if (counter && counter.textContent !== counterText) counter.textContent = counterText;
   const previous = document.getElementById("stage-prev"), next = document.getElementById("stage-next");
   if (previous) previous.disabled = v3Index <= 0;
   if (next) next.disabled = v3Index >= seq.length - 1;
