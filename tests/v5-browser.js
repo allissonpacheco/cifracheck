@@ -25,10 +25,11 @@ const server=http.createServer((req,res)=>{
  fs.readFile(file,(err,data)=>{if(err){res.writeHead(404).end();return}res.writeHead(200,{"Content-Type":mime[path.extname(file)]||"application/octet-stream"});res.end(data)});
 });
 const out=path.resolve(process.env.CIFRA_SCREENSHOTS||"test-artifacts");fs.mkdirSync(out,{recursive:true});
+let browser, lastPage;
 async function main(){
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
  const url="http://127.0.0.1:"+server.address().port+"/";
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox"]}:{})});
+ browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox"]}:{})});
  const errors=[];
  async function newPage(viewport,offlineTest=false,reducedMotion="reduce"){
    const context=await browser.newContext({viewport,deviceScaleFactor:1,serviceWorkers:offlineTest?"allow":"block",reducedMotion});
@@ -54,7 +55,7 @@ async function main(){
     }
     window.__readAudioPeak=()=>Math.max(0,...window.__cifraAudioMeters.filter(a=>a.context.state==="running").map(a=>{const data=new Float32Array(a.fftSize);a.getFloatTimeDomainData(data);return Math.max(...data.map(Math.abs))}));
    });
-   const page=await context.newPage();page.on("pageerror",e=>errors.push(e.message));
+   const page=await context.newPage();lastPage=page;page.on("pageerror",e=>errors.push(e.message));
    await page.goto(url);await page.waitForFunction(()=>!!window.CifraV5Tools&&!!window.RepertoireManager);
    await page.locator("#manager-home-view").waitFor({state:"visible"});
    return {page,context};
@@ -81,6 +82,7 @@ async function main(){
    assert(result.wood.width>=(result.width<=360?110:120),"Headstock must fill its available space at mobile sizes");
  }
  const mobile=await newPage({width:390,height:844});const p=mobile.page;
+ console.log("QA: Home");
  await snap(p,"mobile-inicio");
  const noHorizontalOverflow=async page=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"No horizontal overflow");
  await noHorizontalOverflow(p);
@@ -100,6 +102,7 @@ async function main(){
  assert.notEqual(await loc(p,'#global-nav [data-global-route="tools"]').evaluate(e=>getComputedStyle(e).backgroundColor),"rgba(0, 0, 0, 0)");
  const open=async id=>{await loc(p,'#v5-tool-grid [data-v5-open="'+id+'"]').click();await loc(p,"#v5-tool-panel").waitFor({state:"visible"})};
  const close=async()=>{await loc(p,"[data-v5-close]").click();await loc(p,"#v5-tool-grid").waitFor({state:"visible"})};
+ console.log("QA: Ferramentas");
  await open("metronome");await loc(p,'[data-v5-tempo="1"]').click();assert.equal(await loc(p,"#v5-tempo").textContent(),"91");await loc(p,"#v5-meter").selectOption("3");assert.equal(await loc(p,".v5-beat").count(),3);await snap(p,"mobile-metronomo");await loc(p,'[data-v5-play="metronome"]').click();await loc(p,'[data-v5-play="metronome"][aria-pressed="true"]').waitFor();await p.waitForFunction(()=>window.__readAudioPeak()>.03,{},{timeout:5000});await loc(p,'[data-v5-play="metronome"]').click();await close();
  await open("rhythm");const steps=await loc(p,".v5-step").count();await loc(p,"#v5-add-step").click();assert.equal(await loc(p,".v5-step").count(),steps+1);const before=await loc(p,".v5-step").first().textContent();await loc(p,".v5-step").first().click();assert.notEqual(await loc(p,".v5-step").first().textContent(),before);await close();
  await open("chords");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await loc(p,"#v5-quality").selectOption("m7");assert.equal(await loc(p,"#v5-diagram svg").count(),1);await snap(p,"mobile-acordes");await loc(p,"#v5-root").selectOption("4");await loc(p,"#v5-quality").selectOption("m");
@@ -108,6 +111,7 @@ async function main(){
  await open("capo");assert.equal(await loc(p,"#v5-capo-results .v5-minicard").count(),8);await close();
  await open("harmony");assert.equal(await loc(p,"#v5-field .v5-minicard").count(),7);assert.equal(await loc(p,"#v5-fretboard .v5-fret").count(),78);await close();
  await open("practice");await loc(p,"#v5-practice-state").selectOption("learning");await loc(p,"#v5-practice-goal").fill("110");await loc(p,"#v5-save-practice").click();assert.equal(await loc(p,"#v5-practice-goal").inputValue(),"110");await close();
+ console.log("QA: Afinador");
  await loc(p,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(p,"#manager-tuner-view").waitFor({state:"visible"});await loc(p,"#tuner-tuning-open").click();await loc(p,"#v5-tuning-input").fill("D2 A2 D3 G3 B3 E4");await loc(p,"#v5-tuning-save").click();assert.match(await loc(p,"#v5-tuning-status").textContent(),/salva/);await loc(p,"[data-tuner-sheet-close]").first().click();await assertTunerLayout(p,true);await snap(p,"mobile-afinador");
  assert.deepEqual(await loc(p,".tuner-string-list-left [data-tuner-string]").evaluateAll(es=>es.map(e=>e.dataset.tunerString)),["0","1","2"]);
  assert.deepEqual(await loc(p,".tuner-string-list-right [data-tuner-string]").evaluateAll(es=>es.map(e=>e.dataset.tunerString)),["3","4","5"]);
@@ -128,6 +132,7 @@ async function main(){
  assert.equal(await loc(p,'[data-tuner-string="0"]').evaluate(el=>el.classList.contains("was-tuned")),true);
  await loc(p,"#tuner-reset-checks").click();assert.match(await loc(p,"#tuner-progress").textContent(),/0 de 6/);await loc(p,"#tuner-next-string").click();assert.equal(await loc(p,"#tuner-auto-toggle").getAttribute("aria-checked"),"false");await loc(p,"#tuner-auto-toggle").click();
  await loc(p,"#tuner-mic-toggle").click();await p.evaluate(()=>window.__tunerFixture.context.close());
+ console.log("QA: Biblioteca");
  await loc(p,'#global-nav [data-global-route="library"]').click();await loc(p,"#manager-library-view").waitFor({state:"visible"});await noHorizontalOverflow(p);await snap(p,"mobile-repertorio");await loc(p,"#manager-library-search").fill("exercicio");assert.equal(await loc(p,".manager-song-row").count(),1);assert.equal(await loc(p,"#library-result-count").textContent(),"1 música");await loc(p,'[data-library-preview="1A"]').click();await loc(p,".v51-preview-dialog").waitFor({state:"visible"});
  // Import a generated single-note exercise, not music.
  const wav=Buffer.alloc(44+24000*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(24000,24);wav.writeUInt32LE(48000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);for(let i=0;i<24000;i++)wav.writeInt16LE(Math.round(3000*Math.sin(2*Math.PI*220*i/24000)),44+i*2);
@@ -137,6 +142,7 @@ async function main(){
  const bar=await loc(p,".thumb-bar").boundingBox(),nav=await loc(p,"#global-nav").boundingBox();assert(bar&&nav&&bar.y+bar.height<=nav.y,"Touch controls must not overlap floating navigation");
  await loc(p,".stage-more-menu summary").first().click();await loc(p,'[data-stage-action="v5-tuner"]').click();await loc(p,".v5-stage-return").click();await loc(p,"body.manager-stage-active").waitFor();
  await loc(p,'#global-nav [data-global-route="playlists"]').click();await loc(p,"#manager-playlists-view").waitFor({state:"visible"});await noHorizontalOverflow(p);await snap(p,"mobile-playlists");
+ console.log("QA: Palco");
  // Actual stage navigation must update the Home resume card and describe the capo target.
  await p.evaluate(()=>{const first=state.songs.find(s=>s.id==="1A"),second=state.songs.find(s=>s.id==="demo-2");first.capoMode="manual";first.manualCapo=2;second.capoMode="manual";second.manualCapo=5;});
  const playlist=loc(p,"[data-playlist-play]").first();await playlist.click();await loc(p,"body.manager-stage-active").waitFor();await loc(p,".thumb-bar").waitFor({state:"visible"});
@@ -164,6 +170,7 @@ async function main(){
  await off.context.setOffline(true);await off.page.reload();await off.page.waitForFunction(()=>!!window.CifraV5Tools);
  await loc(off.page,'#global-nav [data-global-route="tools"]').click();assert.equal(await loc(off.page,".v5-tool-tile").count(),8);assert.equal(await off.page.evaluate(()=>localStorage.getItem("v52-test-preserve")),"intacto");
  await off.context.close();
+ console.log("QA: Atualização V5.4");
  // Actual previous release upgrade under one disposable browser profile.
  // Git fetch-depth retains V5.4. Copy only software assets, NOT its music catalog.
  const baseline="d1eb963def4db724c6cce658bba23faa38d93412";
@@ -204,4 +211,10 @@ async function main(){
  await browser.close();assert.deepEqual(errors,[]);
  console.log("V5: navegação, ferramentas, persistência de treino, afinador sem microfone, palco e shell offline verificados em Chromium com dados de teste.");
 }
-main().catch(error=>{console.error(error);process.exitCode=1}).finally(()=>{server.close();fs.rmSync(root,{recursive:true,force:true});if(legacyRoot)fs.rmSync(legacyRoot,{recursive:true,force:true})});
+main().catch(async error=>{
+ console.error(error);process.exitCode=1;
+ if(lastPage&&!lastPage.isClosed())await lastPage.screenshot({path:path.join(out,"falha.png"),animations:"disabled",timeout:3000}).catch(()=>{});
+}).finally(async()=>{
+ if(browser)await browser.close().catch(()=>{});
+ server.close();fs.rmSync(root,{recursive:true,force:true});if(legacyRoot)fs.rmSync(legacyRoot,{recursive:true,force:true});
+});
