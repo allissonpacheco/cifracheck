@@ -69,7 +69,9 @@
     ["practice","Ensaio","Treine e acompanhe evolução"],
     ["playlists","Setlists","Organize a performance"]
   ];
-  grid.innerHTML=tools.map(([id,name,desc])=>'<button type="button" class="v5-tool-tile" data-v5-open="'+id+'"><span class="v5-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg></span><strong>'+name+'</strong><small>'+desc+'</small></button>').join("");
+  const toolIcon=id=>'<span class="v5-tool-icon"><svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg></span>';
+  const toolArrow='<span class="v6-tool-arrow" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></svg></span>';
+  grid.innerHTML=tools.map(([id,name,desc])=>'<button type="button" class="v5-tool-tile" data-v5-open="'+id+'"><span class="v6-tool-topline">'+toolIcon(id)+toolArrow+'</span><strong>'+name+'</strong><small>'+desc+'</small></button>').join("");
   let timer=0, ctx=null, active=false, generation=0, scheduledNodes=new Set(), paintTimers=new Set(), step=0, nextTime=0, tapTimes=[], practiceClock=0, practiceStart=0, selection=null;
   function stop(){
     active=false;generation++;if(timer)clearInterval(timer);timer=0;
@@ -202,8 +204,8 @@
   function open(name){closePanel();if(name==="tuner"||name==="playlists"){window.RepertoireManager?.navigate(name);return}
     if(!renderers[name])return;window.RepertoireManager?.navigate("tools");
     const label=tools.find(x=>x[0]===name)[1];
-    panel.classList.remove("hidden");grid.classList.add("hidden");
-    panel.innerHTML='<div class="v5-panel-header"><h2>'+esc(label)+'</h2><button type="button" class="v5-action" data-v5-close aria-label="Fechar ferramenta">‹ Ferramentas</button></div>';
+    panel.classList.remove("hidden");grid.classList.add("hidden");panel.dataset.v6Tool=name;
+    panel.innerHTML='<div class="v5-panel-header"><div class="v6-panel-name">'+toolIcon(name)+'<h2>'+esc(label)+'</h2></div><button type="button" class="v5-action" data-v5-close aria-label="Fechar ferramenta">‹ Ferramentas</button></div>';
     renderers[name]();panel.querySelector("[data-v5-close]").focus({preventScroll:true});panel.scrollIntoView({block:"start",behavior:"auto"});
   }
   document.addEventListener("click",e=>{if(e.target.closest('[data-global-route="tools"]')){closePanel();return}const item=e.target.closest("[data-v5-open]");if(item){e.preventDefault();open(item.dataset.v5Open);return}if(e.target.closest("[data-v5-close]"))closePanel();});

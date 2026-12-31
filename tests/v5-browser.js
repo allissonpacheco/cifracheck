@@ -13,7 +13,7 @@ const songs=[
 ];
 fs.writeFileSync(path.join(root,"data/songs.json"),JSON.stringify(songs));
 fs.writeFileSync(path.join(root,"data/resenha.json"),JSON.stringify({songs}));
-const mime={".html":"text/html; charset=utf-8",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"};
+const mime={".html":"text/html; charset=utf-8",".css":"text/css",".js":"text/javascript",".json":"application/json",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json",".webp":"image/webp"};
 const server=http.createServer((req,res)=>{
  let url=new URL(req.url,"http://127.0.0.1"),name=decodeURIComponent(url.pathname);
  if(name==="/index.html"){res.writeHead(307,{Location:"/"}).end();return;}
@@ -80,6 +80,20 @@ async function main(){
  }
  const mobile=await newPage({width:390,height:844});const p=mobile.page;
  await snap(p,"mobile-inicio");
+ const noHorizontalOverflow=async page=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"No horizontal overflow");
+ await noHorizontalOverflow(p);
+ assert.equal(await loc(p,"#home-stat-songs").textContent(),"3");
+ assert.equal(await loc(p,"#home-stat-favorites").textContent(),"0");
+ assert.equal(await loc(p,"#global-nav [data-global-route=home]").getAttribute("aria-current"),"page");
+ await loc(p,"#global-nav [data-global-route=settings]").click();
+ await loc(p,"#settings-sheet").waitFor({state:"visible"});
+ assert.equal(await loc(p,"#global-nav [data-global-route=settings]").getAttribute("aria-expanded"),"true");
+ await snap(p,"mobile-ajustes");
+ await p.keyboard.press("Escape");
+ await loc(p,"#settings-sheet").waitFor({state:"hidden"});
+ assert.equal(await loc(p,"#global-nav [data-global-route=home]").getAttribute("aria-current"),"page");
+ await loc(p,".global-header-theme").click();assert(await loc(p,"body").evaluate(e=>e.classList.contains("theme-paper")));await snap(p,"mobile-papel");await loc(p,".global-header-theme").click();
+
  await loc(p,'#global-nav [data-global-route="tools"]').click();await loc(p,"#v5-tool-grid").waitFor({state:"visible"});assert.equal(await loc(p,".v5-tool-tile").count(),8);await snap(p,"mobile-ferramentas");
  assert.notEqual(await loc(p,'#global-nav [data-global-route="tools"]').evaluate(e=>getComputedStyle(e).backgroundColor),"rgba(0, 0, 0, 0)");
  const open=async id=>{await loc(p,'#v5-tool-grid [data-v5-open="'+id+'"]').click();await loc(p,"#v5-tool-panel").waitFor({state:"visible"})};
@@ -112,7 +126,7 @@ async function main(){
  assert.equal(await loc(p,'[data-tuner-string="0"]').evaluate(el=>el.classList.contains("was-tuned")),true);
  await loc(p,"#tuner-reset-checks").click();assert.match(await loc(p,"#tuner-progress").textContent(),/0 de 6/);await loc(p,"#tuner-next-string").click();assert.equal(await loc(p,"#tuner-auto-toggle").getAttribute("aria-checked"),"false");await loc(p,"#tuner-auto-toggle").click();
  await loc(p,"#tuner-mic-toggle").click();await p.evaluate(()=>window.__tunerFixture.context.close());
- await loc(p,'#global-nav [data-global-route="library"]').click();await loc(p,"#manager-library-view").waitFor({state:"visible"});await loc(p,"#manager-library-search").fill("exercicio");assert.equal(await loc(p,".manager-song-row").count(),1);await loc(p,'[data-library-preview="1A"]').click();await loc(p,".v51-preview-dialog").waitFor({state:"visible"});
+ await loc(p,'#global-nav [data-global-route="library"]').click();await loc(p,"#manager-library-view").waitFor({state:"visible"});await noHorizontalOverflow(p);await snap(p,"mobile-repertorio");await loc(p,"#manager-library-search").fill("exercicio");assert.equal(await loc(p,".manager-song-row").count(),1);assert.equal(await loc(p,"#library-result-count").textContent(),"1 música");await loc(p,'[data-library-preview="1A"]').click();await loc(p,".v51-preview-dialog").waitFor({state:"visible"});
  // Import a generated single-note exercise, not music.
  const wav=Buffer.alloc(44+24000*2);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(24000,24);wav.writeUInt32LE(48000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(wav.length-44,40);for(let i=0;i<24000;i++)wav.writeInt16LE(Math.round(3000*Math.sin(2*Math.PI*220*i/24000)),44+i*2);
  await loc(p,'.v51-preview-dialog input[type="file"]').setInputFiles({name:"exercicio.wav",mimeType:"audio/wav",buffer:wav});await loc(p,".v51-preview-dialog").waitFor({state:"detached"});assert.equal(await p.evaluate(async()=>!!(await RepertoireManager.getAudio("1A"))),true);
@@ -120,16 +134,30 @@ async function main(){
  await loc(p,'[data-open-song="1A"]').click();await loc(p,"body.manager-stage-active").waitFor();await snap(p,"mobile-palco");
  const bar=await loc(p,".thumb-bar").boundingBox(),nav=await loc(p,"#global-nav").boundingBox();assert(bar&&nav&&bar.y+bar.height<=nav.y,"Touch controls must not overlap floating navigation");
  await loc(p,".stage-more-menu summary").first().click();await loc(p,'[data-stage-action="v5-tuner"]').click();await loc(p,".v5-stage-return").click();await loc(p,"body.manager-stage-active").waitFor();
- await loc(p,'#global-nav [data-global-route="playlists"]').click();await loc(p,"#manager-playlists-view").waitFor({state:"visible"});const playlist=loc(p,"[data-playlist-play]").first();await playlist.click();await loc(p,"body.manager-stage-active").waitFor();await loc(p,".thumb-bar").waitFor({state:"visible"});
+ await loc(p,'#global-nav [data-global-route="playlists"]').click();await loc(p,"#manager-playlists-view").waitFor({state:"visible"});await noHorizontalOverflow(p);await snap(p,"mobile-playlists");
+ // Actual stage navigation must update the Home resume card and describe the capo target.
+ await p.evaluate(()=>{const first=state.songs.find(s=>s.id==="1A"),second=state.songs.find(s=>s.id==="demo-2");first.capoMode="manual";first.manualCapo=2;second.capoMode="manual";second.manualCapo=5;});
+ const playlist=loc(p,"[data-playlist-play]").first();await playlist.click();await loc(p,"body.manager-stage-active").waitFor();await loc(p,".thumb-bar").waitFor({state:"visible"});
+ assert.match(await loc(p,".stage-radar").first().textContent(),/Capo na 2ª casa/i);
+ await loc(p,"#stage-next").click();assert.match(await loc(p,".stage-radar").first().textContent(),/Mova o capo para a 5ª casa/i);
+ assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("cifracheck-last-played")).songId),"demo-2");
+ await loc(p,"#stage-prev").click();assert.match(await loc(p,".stage-radar").first().textContent(),/Mova o capo para a 2ª casa/i);
+ await loc(p,"#stage-next").click();
+ await loc(p,'#global-nav [data-global-route="home"]').click();assert.match(await loc(p,"#home-last-title").textContent(),/Treino de ritmo/);
+ await loc(p,'[data-home-action="continue"]').first().click();await loc(p,"body.manager-stage-active").waitFor();assert.match(await loc(p,".stage-radar").first().textContent(),/Capo na 5ª casa/i);
+
  await mobile.context.close();
  for(const [w,h] of [[320,667],[430,932]]){
-  const small=await newPage({width:w,height:h});await loc(small.page,'#global-nav [data-global-route="tools"]').click();await loc(small.page,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(small.page,"#manager-tuner-view").waitFor({state:"visible"});await assertTunerLayout(small.page,w>320);await snap(small.page,"afinador-"+w);await small.context.close();
+  const small=await newPage({width:w,height:h});await noHorizontalOverflow(small.page);await snap(small.page,"inicio-"+w);
+  await loc(small.page,'#global-nav [data-global-route="library"]').click();await noHorizontalOverflow(small.page);await snap(small.page,"repertorio-"+w);
+  await loc(small.page,'#global-nav [data-global-route="playlists"]').click();await noHorizontalOverflow(small.page);
+  await loc(small.page,'#global-nav [data-global-route="tools"]').click();await noHorizontalOverflow(small.page);await snap(small.page,"ferramentas-"+w);await loc(small.page,'#v5-tool-grid [data-v5-open="tuner"]').click();await loc(small.page,"#manager-tuner-view").waitFor({state:"visible"});await assertTunerLayout(small.page,w>320);await snap(small.page,"afinador-"+w);await small.context.close();
  }
  const desktop=await newPage({width:1366,height:900});await snap(desktop.page,"desktop-inicio");await loc(desktop.page,'#global-nav [data-global-route="tools"]').click();await snap(desktop.page,"desktop-ferramentas");await desktop.context.close();
  // Service worker test: use only the disposable local fixture, no external accounts.
  const off=await newPage({width:390,height:844},true);
  await off.page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await off.page.waitForFunction(()=>!document.getElementById("cifra-startup"));
- const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v19"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
+ const cacheState=await off.page.evaluate(async()=>{const names=await caches.keys(),cache=await caches.open("cifracheck-shell-v20"),r=await cache.match("/");return {names,root:r?.redirected??null,index:!!(await cache.match("/index.html"))}});assert.equal(cacheState.root,false);assert.equal(cacheState.index,false);assert(await off.page.evaluate(async()=>{const cache=await caches.open("cifracheck-shell-v20");return Boolean(await cache.match("/studio-hero.webp"))&&Boolean(await cache.match("/styles/v6-shell.css"))}));await off.page.reload();await off.page.waitForFunction(()=>!!navigator.serviceWorker.controller&&!!window.CifraV5Tools);
  await off.page.evaluate(()=>localStorage.setItem("v52-test-preserve","intacto"));
  await off.context.setOffline(true);await off.page.reload();await off.page.waitForFunction(()=>!!window.CifraV5Tools);
  await loc(off.page,'#global-nav [data-global-route="tools"]').click();assert.equal(await loc(off.page,".v5-tool-tile").count(),8);assert.equal(await off.page.evaluate(()=>localStorage.getItem("v52-test-preserve")),"intacto");

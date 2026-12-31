@@ -869,24 +869,35 @@ function v4ModulationAlert(song) {
     : "";
 }
 
+let v3PreviousCapo = null;
 function v3Move(delta) {
   const seq = v3Sequence();
-  v3Index = Math.max(0, Math.min(seq.length - 1, v3Index + delta));
-  state.selectedId = seq[v3Index].id;
+  if (!seq.length) return;
+  const from = Math.max(0, seq.findIndex(song => song.id === state.selectedId));
+  const next = Math.max(0, Math.min(seq.length - 1, from + delta));
+  if (next === from) return;
+  v3PreviousCapo = processStageSong(getMasterSong(seq[from])).capo;
+  v3Index = next;
+  state.selectedId = seq[next].id;
   saveState();
+  window.RepertoireManager?.rememberLastPlayed();
   renderV3Stage();
-  document.getElementById("stage-root").scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById("stage-root").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
 }
 
 function v3CapoRadar(displaySong, proc, index) {
   const seq = v3Sequence();
-  const prev = index > 0 ? processSong(getMasterSong(seq[index - 1]), state.opts) : null;
+  const previousCapo = v3StageMode === "marathon" && index > 0
+    ? processStageSong(getMasterSong(seq[index - 1])).capo
+    : v3StageMode === "single" ? v3PreviousCapo : null;
+  const target = proc.capo ? 'Capo na ' + proc.capo + 'ª casa' : 'Sem capo';
   const checkIcon = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
   const warnIcon = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3z"/><path d="M12 9v5m0 3h.01"/></svg>';
-  if (!prev) return '<span class="stage-radar ok">' + checkIcon + ' INÍCIO DA SETLIST</span>';
-  if (prev.capo === proc.capo) return '<span class="stage-radar ok">' + checkIcon + ' MESMO CAPO</span>';
-  const action = proc.capo > prev.capo ? "SUBIR" : "TIRAR";
-  return '<span class="stage-radar warn">' + warnIcon + ' ' + action + ' CAPO: ' + prev.capo + ' → ' + proc.capo + '</span>';
+  if (previousCapo === null || previousCapo === proc.capo) {
+    return '<span class="stage-radar ok">' + checkIcon + ' ' + target + '</span>';
+  }
+  const action = proc.capo === 0 ? "Retire o capo" : previousCapo === 0 ? "Coloque o capo na " + proc.capo + "ª casa" : "Mova o capo para a " + proc.capo + "ª casa";
+  return '<span class="stage-radar warn">' + warnIcon + ' ' + action + '</span>';
 }
 
 function renderV3Stage() {
@@ -952,6 +963,9 @@ function updateV3Mini() {
   const proc = processStageSong(getMasterSong(s));
   const counter = document.querySelector(".stage-position");
   if (counter) counter.textContent = (v3Index + 1) + "/" + seq.length;
+  const previous = document.getElementById("stage-prev"), next = document.getElementById("stage-next");
+  if (previous) previous.disabled = v3Index <= 0;
+  if (next) next.disabled = v3Index >= seq.length - 1;
   const wakeDot = document.querySelector(".stage-wake-dot");
   if (wakeDot) {
     const held = stageModeActive && Boolean(v3WakeLock && !v3WakeLock.released);

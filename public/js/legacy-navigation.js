@@ -6,6 +6,26 @@
   const sheet = document.getElementById("settings-sheet");
   if (!nav || !sheet || !globalHeader) return;
   let previousRoute = "home";
+  let settingsTrigger = null;
+
+  function markRoute(route) {
+    nav.querySelectorAll(".global-nav-item[data-global-route]").forEach(button => {
+      const active = button.dataset.globalRoute === route;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  function closeSettings({ restoreFocus = true } = {}) {
+    if (sheet.classList.contains("hidden")) return;
+    sheet.classList.add("hidden");
+    document.body.classList.remove("manager-settings-active");
+    nav.querySelector('[data-global-route="settings"]')?.setAttribute("aria-expanded", "false");
+    markRoute(previousRoute);
+    if (restoreFocus && settingsTrigger?.isConnected) settingsTrigger.focus({ preventScroll: true });
+    settingsTrigger = null;
+  }
 
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   const themeLabel = document.getElementById("settings-theme-label");
@@ -14,7 +34,10 @@
     document.body.classList.toggle("theme-paper", paper);
     document.body.classList.remove("theme-sun");
     if (themeLabel) themeLabel.textContent = paper ? "Papel" : "Meia-noite";
-    if (themeMeta) themeMeta.content = paper ? "#f3f6fb" : "#0b0b10";
+    if (themeMeta) themeMeta.content = paper ? "#f3eff8" : "#0d0b13";
+    document.querySelectorAll('[data-global-action="theme"]').forEach(button => {
+      if (button.classList.contains("global-header-theme")) button.setAttribute("aria-label", paper ? "Ativar tema escuro" : "Ativar tema claro");
+    });
     try {
       localStorage.setItem("caderno-v4-theme", paper ? "paper" : "midnight");
     } catch (error) {
@@ -43,18 +66,21 @@
       return;
     }
     if (route === "settings") {
+      if (!sheet.classList.contains("hidden")) return;
       if (window.GuitarTuner) window.GuitarTuner.stop();
+      settingsTrigger = document.activeElement;
       const currentActive = nav.querySelector(".global-nav-item.active[data-global-route]");
       previousRoute = currentActive && currentActive.dataset.globalRoute !== "settings"
         ? currentActive.dataset.globalRoute
-        : "settings";
+        : "home";
       document.body.classList.add("manager-settings-active");
       sheet.classList.remove("hidden");
-      nav.querySelectorAll(".global-nav-item[data-global-route]").forEach(button => {
-        button.classList.toggle("active", button.dataset.globalRoute === "settings");
-      });
+      nav.querySelector('[data-global-route="settings"]')?.setAttribute("aria-expanded", "true");
+      markRoute("settings");
+      sheet.querySelector("[data-settings-close]")?.focus({ preventScroll: true });
       return;
     }
+    closeSettings({ restoreFocus: false });
     previousRoute = route;
     manager.navigate(route);
   }
@@ -78,6 +104,7 @@
       const toggle = nav.querySelector(".global-rail-toggle");
       toggle.setAttribute("aria-label", expanded ? "Recolher navegação" : "Expandir navegação");
       toggle.title = expanded ? "Recolher navegação" : "Expandir navegação";
+      toggle.setAttribute("aria-expanded", String(expanded));
       try {
         localStorage.setItem("caderno-v4-nav-expanded", String(expanded));
       } catch (error) {
@@ -95,17 +122,12 @@
 
     const settingsAction = event.target.closest("[data-settings-action]");
     if (settingsAction) {
-      sheet.classList.add("hidden");
+      closeSettings({ restoreFocus: false });
       navigate(settingsAction.dataset.settingsAction);
       return;
     }
     if (event.target.closest("[data-settings-close]") || event.target === sheet) {
-      sheet.classList.add("hidden");
-      document.body.classList.remove("manager-settings-active");
-      document.querySelector('[data-global-route="settings"]')?.classList.remove("active");
-      document.querySelectorAll(".global-nav-item[data-global-route]").forEach(button => {
-        button.classList.toggle("active", button.dataset.globalRoute === previousRoute);
-      });
+      closeSettings();
       return;
     }
     if (event.target.closest("[data-quick-reset]")) {
@@ -120,13 +142,18 @@
   });
 
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !sheet.classList.contains("hidden")) {
-      sheet.classList.add("hidden");
-      document.body.classList.remove("manager-settings-active");
-      document.querySelector('[data-global-route="settings"]')?.classList.remove("active");
-      document.querySelectorAll(".global-nav-item[data-global-route]").forEach(button => {
-        button.classList.toggle("active", button.dataset.globalRoute === previousRoute);
-      });
+    if (sheet.classList.contains("hidden")) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeSettings();
+      return;
+    }
+    if (event.key === "Tab") {
+      const controls = [...sheet.querySelectorAll("button:not([disabled]),input:not([disabled]),select:not([disabled]),a[href]")].filter(node => node.getClientRects().length);
+      if (!controls.length) return;
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     }
   });
 
@@ -135,5 +162,7 @@
   } catch (error) {
     console.warn("Falha lendo a preferência de navegação:", error);
   }
+  nav.querySelector(".global-rail-toggle")?.setAttribute("aria-expanded", String(document.body.classList.contains("nav-expanded")));
+  nav.querySelector('[data-global-route="settings"]')?.setAttribute("aria-expanded", "false");
 
 })();

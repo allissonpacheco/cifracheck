@@ -1,0 +1,97 @@
+/* Cifra Check V6 / Nocturne. Shared visual contract for shell and studio.
+   Screen-only: the paper/PDF rendering retains its existing ink and spacing. */
+@media screen {
+  :root {
+    --bg: #0d0b13;
+    --bg-solid: #14111c;
+    --surface: #191622;
+    --surface-solid: #191622;
+    --surface-elev: #252037;
+    --bg-elev: #211c2d;
+    --bg-glass: rgba(27, 22, 40, .92);
+    --border: rgba(221, 202, 255, .11);
+    --border-strong: rgba(221, 202, 255, .24);
+    --text: #f6f2fc;
+    --text-muted: #b6afc4;
+    --accent: #c8a8ff;
+    --accent-dim: rgba(200, 168, 255, .15);
+    --accent-strong: #e5d3ff;
+    --accent-ink: #251337;
+    --primary-bg: #e5d3ff;
+    --primary-ink: #251337;
+    --chord-stage: #d2b6ff;
+    --ok: #75e2bd;
+    --warn: #ffcf7b;
+    --danger: #ff8ca5;
+    --rose: #ff8ca5;
+    --rose-dim: rgba(255, 140, 165, .13);
+    --emerald: #75e2bd;
+    --emerald-dim: rgba(117,226,189,.13);
+    --amber: #ffcf7b;
+    --amber-dim: rgba(255,207,123,.13);
+    --radius: 24px;
+    --radius-sm: 14px;
+    --glass-border: rgba(235,219,255,.19);
+    --glass-highlight: inset 0 1px 0 rgba(255,255,255,.06);
+    --v5-glass: rgba(25,21,37,.92);
+    --v5-glow: 0 12px 36px rgba(0,0,0,.32);
+    --v6-shadow: 0 10px 35px rgba(4,2,10,.23);
+    --v6-pink: #ef9ad9;
+    --v6-mint: #75e2bd;
+    --v6-ease: cubic-bezier(.22,.8,.26,1);
+    --v6-fast: 150ms;
+    --v6-enter: 260ms;
+  }
+  body:not(.theme-paper):not(.theme-sun):not(.stage-live) {
+    color-scheme: dark;
+    background: radial-gradient(ellipse at 92% -8%, rgba(98,53,148,.23), transparent 34rem),
+                radial-gradient(ellipse at 0 48%, rgba(108,44,110,.09), transparent 28rem),
+                var(--bg);
+  }
+  body:is(.theme-paper,.theme-sun) {
+    color-scheme: light;
+    --bg: #f3eff8; --bg-solid: #fbf8ff; --surface: #fff; --surface-solid: #fff;
+    --surface-elev: #ece5f4; --bg-elev: #f1eaf8; --bg-glass: rgba(255,255,255,.94);
+    --border: rgba(69,38,112,.12); --border-strong: rgba(69,38,112,.24);
+    --text: #271d35; --text-muted: #655971;
+    --accent: #6944a2; --accent-dim: rgba(105,68,162,.12);
+    --accent-strong: #67439b; --accent-ink: #fff; --primary-bg: #67439b; --primary-ink: #fff;
+    --chord-stage: #6944a2; --ok: #167651; --warn: #825009; --danger: #a52447;
+    --rose: #a52447; --emerald: #167651; --amber: #825009;
+    --glass-border: rgba(69,38,112,.18); --glass-highlight: inset 0 1px 0 rgba(255,255,255,.7);
+    --v5-glass: rgba(251,248,255,.95); --v5-glow: 0 12px 35px rgba(51,28,82,.12);
+    --v6-shadow: 0 10px 30px rgba(51,28,82,.08);
+    --v6-pink: #9c3f89; --v6-mint: #167651;
+  }
+  /* Keep the performance-reading theme distinct; semantic pitch colors remain intact. */
+  body.stage-live {
+    --bg:#0a0910; --bg-solid:#100e18; --surface:#15121f; --surface-solid:#15121f;
+    --surface-elev:#201a2e; --bg-elev:#191426; --bg-glass:#15121f;
+    --text:#f8f5ff; --text-muted:#c0b7cd; --accent:#d2bcff;
+    --accent-dim:rgba(210,188,255,.15); --chord-stage:#d9bdff;
+    --v5-glass:#17131f;
+  }
+  ::selection { background:var(--accent);color:var(--accent-ink) }
+  :is(button,a,input,select,textarea,summary):focus-visible {
+    outline:2px solid var(--accent);outline-offset:3px;
+  }
+  .btn, .v5-action, .global-header-theme, .global-header-new {
+    transition:transform var(--v6-fast) var(--v6-ease), background-color var(--v6-fast), color var(--v6-fast), border-color var(--v6-fast);
+  }
+  .btn-primary, .v5-action.primary {
+    background:var(--primary-bg);color:var(--primary-ink);border-color:transparent;
+  }
+  .btn-primary:hover { background:var(--primary-bg) }
+  @media (pointer:coarse) {
+    /* Avoid involuntary Safari input zoom while keeping text size adjustable. */
+    input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size:16px; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    *, *::before, *::after { animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important; }
+  }
+  @media (prefers-reduced-transparency:reduce) {
+    .global-header,.global-nav,.settings-sheet,.manager-menu-panel,.stage-more-panel,.thumb-bar,.stage-toolbar {
+      backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--surface-solid)!important;
+    }
+  }
+}

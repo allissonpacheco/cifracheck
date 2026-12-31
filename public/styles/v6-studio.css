@@ -1,0 +1,629 @@
+/* V6 / Prism Studio
+   Visual skins are deliberately separate from the tuner's measured geometry,
+   stage alignment engine and print stylesheet. No continuous decorative animation. */
+@media screen {
+  :is(#manager-tools-view, #manager-tuner-view, #manager-song-form-view, #manager-sync-view, .stage-shell) {
+    --studio-line: var(--border-strong);
+    --studio-edge: rgba(202,176,255,.18);
+  }
+  /* Instrument tray: individual tools have their own color and a clear hierarchy. */
+  #manager-tools-view {
+    max-width: 960px;
+  }
+  .v5-tools-intro {
+    position: relative;
+    isolation: isolate;
+    padding: clamp(20px, 4vw, 34px) clamp(17px, 3.5vw, 31px);
+    border: 1px solid var(--border-strong);
+    border-radius: 25px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  body:not(.theme-paper):not(.theme-sun) .v5-tools-intro {
+    background: radial-gradient(ellipse at 90% 4%, #68438b66, transparent 65%), linear-gradient(130deg,#211831,#191622 56%,#302441);
+  }
+  .v5-tools-intro::before {
+    position: absolute;
+    z-index: -1;
+    content: "";
+    width: 290px;
+    height: 290px;
+    top: -125px;
+    right: -75px;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    opacity: .12;
+    box-shadow: 0 0 0 14px transparent, 0 0 0 15px currentColor, 0 0 0 36px transparent, 0 0 0 37px currentColor, 0 0 0 66px transparent, 0 0 0 67px currentColor;
+    pointer-events: none;
+  }
+  .v5-tools-intro .manager-eyebrow {
+    display: flex !important;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 9px;
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--accent);
+    letter-spacing: .14em;
+  }
+  .v5-tools-intro .manager-eyebrow::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 10px currentColor;
+  }
+  .v5-tools-intro h1 {
+    margin: 0;
+    font-size: clamp(30px, 7.4vw, 48px);
+    line-height: 1.06;
+    font-weight: 840;
+    letter-spacing: -.055em;
+  }
+  .v5-tools-intro > p:last-child {
+    margin: 10px 0 0;
+    max-width: 28ch;
+    font-size: clamp(13px, 2.8vw, 15px);
+    line-height: 1.45;
+    color: var(--text-muted);
+  }
+  #v5-tool-grid {
+    grid-template-columns: repeat(4,minmax(0, 1fr));
+    gap: 12px;
+    margin: 14px 0;
+  }
+  #v5-tool-grid.hidden {display: none}
+  .v5-tool-tile {
+    --tool-tint: #c8a8ff;
+    --tool-halo: rgba(196,150,255,.14);
+    display: grid;
+    grid-template-rows: auto auto minmax(28px,1fr);
+    align-content: start;
+    align-items: start;
+    justify-content: stretch;
+    position: relative;
+    isolation: isolate;
+    min-height: 164px;
+    overflow: hidden;
+    padding: 15px;
+    gap: 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 21px;
+    text-align: left;
+    background: radial-gradient(ellipse at 100% 0%,var(--tool-halo),transparent 75%), var(--surface);
+  }
+  .v5-tool-tile[data-v5-open="tuner"]      {--tool-tint:#a4ebd1;--tool-halo:#70deb321}
+  .v5-tool-tile[data-v5-open="metronome"] {--tool-tint:#f3c78e;--tool-halo:#e9b35a1f}
+  .v5-tool-tile[data-v5-open="rhythm"]    {--tool-tint:#f6adc9;--tool-halo:#f590b523}
+  .v5-tool-tile[data-v5-open="chords"]    {--tool-tint:#cfb6ff;--tool-halo:#af7dff26}
+  .v5-tool-tile[data-v5-open="capo"]      {--tool-tint:#9ad6fc;--tool-halo:#7ac8f525}
+  .v5-tool-tile[data-v5-open="harmony"]   {--tool-tint:#b2baed;--tool-halo:#8b99e323}
+  .v5-tool-tile[data-v5-open="practice"]  {--tool-tint:#ebc6f8;--tool-halo:#d18aef20}
+  .v5-tool-tile[data-v5-open="playlists"] {--tool-tint:#90e0dc;--tool-halo:#7cdcd31e}
+  :is(body.theme-paper,body.theme-sun) .v5-tool-tile {--tool-tint:var(--accent);--tool-halo:var(--accent-dim)}
+  .v5-tool-tile::after {
+    position: absolute;
+    content: "";
+    z-index: -1;
+    width: 88px;
+    height: 88px;
+    border: 1px solid var(--tool-tint);
+    right: -36px;
+    bottom: -41px;
+    transform: rotate(30deg);
+    border-radius: 20px;
+    box-shadow: 0 0 0 9px var(--tool-halo),0 0 0 10px var(--tool-tint),0 0 0 20px var(--tool-halo),0 0 0 21px var(--tool-tint);
+    opacity: .13;
+    pointer-events: none;
+  }
+  .v6-tool-topline {display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .v5-tool-icon {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 15px;
+    background: var(--tool-halo);
+    color: var(--tool-tint);
+  }
+  .v5-tool-icon svg {width:27px;height:27px;stroke-width:1.55}
+  .v6-tool-arrow {width:18px;height:18px;color:var(--tool-tint);opacity:.85;transition:transform .2s ease}
+  .v6-tool-arrow svg {width:18px;height:18px}
+  .v5-tool-tile strong {margin-top:5px;font-size:16px;letter-spacing:-.025em;font-weight:780;line-height:1.2}
+  .v5-tool-tile small {max-width:26ch;line-height:1.38;font-size:12px}
+  @media (hover:hover) {
+    .v5-tool-tile:hover {border-color:var(--tool-tint);transform:translateY(-2px)}
+    .v5-tool-tile:hover .v6-tool-arrow {transform:translate(2px,-2px)}
+  }
+  .v5-tool-tile:active {transform:scale(.98)}
+  .v5-classic-tools {
+    margin: 14px 0;
+    padding: 16px 18px;
+    border-radius: 18px;
+  }
+  .v5-classic-tools summary {
+    min-height: 35px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    list-style: none;
+  }
+  .v5-classic-tools summary::-webkit-details-marker {display:none}
+  .v5-classic-tools summary::after {content:"＋";font-size:20px;color:var(--accent)}
+  .v5-classic-tools[open] summary::after {content:"−"}
+  .v5-classic-tools .manager-tools-list .btn {min-height:45px;border-radius:12px}
+  /* Standalone control surfaces, use the same button visual language as dock. */
+  #v5-tool-panel {
+    --panel-highlight: var(--accent);
+    min-width: 0;
+    margin: 0 0 16px;
+    padding: clamp(15px,3.3vw,30px);
+    border-radius: 24px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.025),0 12px 32px rgba(0,0,0,.16);
+  }
+  #v5-tool-panel[data-v6-tool="metronome"] {--panel-highlight:#f3c78e}
+  #v5-tool-panel[data-v6-tool="rhythm"] {--panel-highlight:#f6adc9}
+  #v5-tool-panel[data-v6-tool="capo"] {--panel-highlight:#9ad6fc}
+  #v5-tool-panel[data-v6-tool="practice"] {--panel-highlight:#ebc6f8}
+  :is(body.theme-paper,body.theme-sun) #v5-tool-panel {--panel-highlight:var(--accent)}
+  .v5-panel-header {
+    padding-bottom:16px;
+    margin-bottom:15px;
+    border-bottom:1px solid var(--border);
+    align-items:center;
+  }
+  .v6-panel-name {display:flex;align-items:center;gap:11px;min-width:0}
+  .v6-panel-name .v5-tool-icon {width:42px;height:42px;--tool-tint:var(--panel-highlight);--tool-halo:var(--accent-dim)}
+  .v6-panel-name .v5-tool-icon svg {width:23px;height:23px}
+  .v5-panel-header h2 {margin:0;font-size:clamp(20px,5.5vw,28px);letter-spacing:-.035em;line-height:1.1}
+  .v5-panel-header .v5-action {padding:9px 12px;white-space:nowrap;font-size:12px}
+  .v5-tool-panel label {
+    font-size: 13px;
+    font-weight: 600;
+    line-height:1.4;
+    color:var(--text-muted);
+  }
+  .v5-tool-panel input:not([type="range"]):not([type="checkbox"]),
+  .v5-tool-panel select,.v5-tool-panel textarea {
+    min-height: 48px;
+    border-radius: 13px;
+    font-size: 16px; /* iOS: prevent focus zoom */
+  }
+  .v5-tool-panel input[type="range"] {min-height:28px;margin:0;accent-color:var(--panel-highlight)}
+  .v5-tool-panel .v5-action {min-height:46px;border-radius:13px;font-weight:720}
+  body:not(.theme-paper):not(.theme-sun) .v5-tool-panel .v5-action.primary {
+    background:linear-gradient(135deg,#ecddff,var(--primary-bg));
+    color:var(--primary-ink);
+    box-shadow:0 5px 17px #b68af327,inset 0 1px 0 #fff8;
+  }
+  .v5-action.primary[data-v5-play] {
+    width:100%;
+    min-height:50px;
+    margin-top:8px;
+    border-radius:15px;
+  }
+  .v5-tool-panel .v5-action[data-v5-play][aria-pressed="true"] {
+    background:var(--accent-dim);
+    color:var(--accent);
+    border-color:var(--accent);
+    box-shadow:none;
+  }
+  .v5-tempo-display {
+    position:relative;
+    isolation:isolate;
+    min-height:164px;
+    align-items:center;
+    justify-content:center;
+    gap:9px;
+    margin:4px 0 19px;
+    border:1px solid var(--border);
+    border-radius:21px;
+    background:var(--bg-solid);
+  }
+  body:not(.theme-paper):not(.theme-sun) .v5-tempo-display {
+    background:radial-gradient(ellipse at 50% 50%,#654d762a,transparent 70%),var(--bg-solid);
+  }
+  .v5-tempo-display::before,.v5-tempo-display::after {
+    position:absolute;
+    content:"";
+    inset:12px auto;
+    width:52px;
+    z-index:-1;
+    background:repeating-linear-gradient(to bottom,var(--panel-highlight) 0 1px,transparent 1px 12px);
+    opacity:.14;
+    mask-image:linear-gradient(to bottom,transparent,#000 28% 72%,transparent);
+    pointer-events:none;
+  }
+  .v5-tempo-display::before {left:12px}
+  .v5-tempo-display::after {right:12px}
+  .v5-tempo-number {
+    color:var(--panel-highlight);
+    font-size:clamp(72px,18vw,96px);
+    font-weight:800;
+    text-shadow:0 0 34px var(--accent-dim);
+  }
+  .v5-tempo-display small {font-size:12px;letter-spacing:.12em;font-weight:800;align-self:center;margin-top:42px}
+  .v5-controls:has([data-v5-tap]) {display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:9px}
+  [data-v5-tempo] {font-size:24px}
+  [data-v5-tap] {letter-spacing:.02em}
+  .v5-beats,.v5-rhythm-steps {
+    padding:10px;
+    border:1px solid var(--border);
+    border-radius:16px;
+    background:var(--bg-solid);
+  }
+  .v5-beat,.v5-step {
+    border-radius:12px;
+    background:var(--surface-elev);
+    border-color:var(--border);
+    color:var(--text-muted);
+    font-variant-numeric:tabular-nums;
+  }
+  .v5-beat:first-child {border-color:var(--panel-highlight);color:var(--panel-highlight)}
+  .v5-beat.is-playing,.v5-step.is-playing {color:var(--primary-ink);background:var(--panel-highlight);border-color:var(--panel-highlight)}
+  .v5-step {min-width:44px;min-height:44px;font-size:23px}
+  .v5-result {
+    border:1px solid var(--border);
+    border-radius:18px;
+    padding:12px;
+  }
+  .v5-chord-diagram {
+    min-height:218px;
+    border-radius:15px;
+    background-image: radial-gradient(ellipse at center,var(--accent-dim),transparent 64%);
+  }
+  .v5-chord-diagram .chord-svg-card {height:218px;width:170px}
+  #v5-chord-info {margin:6px 0 14px;text-align:center}
+  #v5-voicing-counter {font-variant-numeric:tabular-nums;font-size:12px;color:var(--text-muted)}
+  #v5-hear {flex:1 1 100%;min-height:48px}
+  .v5-grid-results {grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
+  .v5-minicard {min-height:82px;padding:12px;background:var(--surface);border-radius:15px}
+  .v5-minicard strong {font-size:19px;letter-spacing:-.03em}
+  .v5-minicard.best {border-color:var(--ok);box-shadow:inset 0 0 22px rgba(47,208,144,.06)}
+  #v5-field .v5-minicard {min-height:76px;align-content:center;text-align:center}
+  #v5-field .v5-minicard:first-child {color:var(--accent);border-color:var(--accent);background:var(--accent-dim)}
+  .v5-fretboard {gap:3px;padding:3px}
+  .v5-fret {min-height:32px;background:var(--surface);border:1px solid var(--border);border-radius:6px;font-variant-numeric:tabular-nums}
+  .v5-fret.in-scale {border-color:var(--accent-dim)}
+  .v5-fret.root {border-color:var(--accent)}
+  #v5-practice-clock {
+    background:var(--bg-solid);
+    color:var(--text);
+    border:1px solid var(--border);
+    border-radius:15px;
+    text-align:center;
+    font:800 clamp(32px,10vw,48px)/1.25 var(--mono);
+    font-variant-numeric:tabular-nums;
+    padding:10px;
+    margin:6px 0 0;
+  }
+  #v5-status:empty {display:none}
+  /* Precision tuner aesthetic: preserve all layout dimensions from v5.4. */
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-meter-panel {
+    background:radial-gradient(ellipse at 0% 0%,#62468528,transparent 70%),linear-gradient(135deg,#252034,#171522 75%) !important;
+    border-color:#c3a5ff33!important;
+    box-shadow:inset 0 1px 0 #f8e5ff0d,0 8px 24px #07050b55;
+  }
+  #manager-tuner-view .tuner-meter-panel[data-tuner-state="in-tune"] {
+    border-color:var(--ok)!important;
+    box-shadow:inset 0 0 35px #22cb9020,0 0 18px #22cb901e;
+  }
+  #manager-tuner-view .tuner-track-core {
+    border-radius:10px;
+    background:var(--bg-solid);
+    background-image:linear-gradient(90deg,transparent 49.5%,var(--border) 50%,transparent 50.5%);
+    box-shadow:inset 0 0 0 1px var(--border);
+  }
+  #manager-tuner-view .tuner-tuning-select,
+  #manager-tuner-view .tuner-auto-toggle {
+    border-color:var(--border-strong);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+    background:var(--surface);
+  }
+  #manager-tuner-view .tuner-auto-toggle.active {border-color:var(--ok)}
+  #manager-tuner-view .tuner-meter-topline {color:var(--text-muted)}
+  #manager-tuner-view .tuner-meter-panel.is-listening .tuner-meter-live-dot {box-shadow:0 0 0 3px var(--accent-dim)!important}
+  #manager-tuner-view .tuner-meter-panel[data-tuner-state="in-tune"] .tuner-meter-live-dot {background:var(--ok);box-shadow:0 0 0 3px #22cb901e!important}
+  #manager-tuner-view .tuner-verdict {background:var(--bg-solid);border-color:var(--border-strong)}
+  #manager-tuner-view .tuner-verdict[data-kind="tuned"] {background:#123e2c;color:#a7ffcf;border-color:#43dd93}
+  #manager-tuner-view .tuner-verdict[data-kind="flat"],#manager-tuner-view .tuner-verdict[data-kind="sharp"] {color:var(--warn)}
+  #manager-tuner-view .tuner-instrument-area {
+    isolation:isolate;
+    background:radial-gradient(ellipse at 50% 47%,#8b315923 0%,transparent 66%);
+  }
+  #manager-tuner-view .tuner-instrument-area::before {
+    position:absolute;
+    z-index:-1;
+    inset:12px 9px;
+    content:"";
+    pointer-events:none;
+    opacity:.28;
+    border-radius:24px;
+    background-image:repeating-linear-gradient(to right,transparent 0 21px,var(--border) 21px 22px),repeating-linear-gradient(to bottom,transparent 0 21px,var(--border) 21px 22px);
+    mask-image:radial-gradient(ellipse,#000,transparent 72%);
+  }
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-string-option>.tuner-string-button {
+    border-color:#c8aeff26;
+    background:linear-gradient(160deg,#332a43,#171522);
+  }
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-string-button.active {
+    border-color:var(--accent);
+    color:var(--accent);
+    background:linear-gradient(160deg,#453452,#20172b);
+  }
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-string-button.is-in-tune,
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-string-button.was-tuned:not(.active) {
+    border-color:#38d88c;
+    color:#38d88c;
+    background:linear-gradient(160deg,#244c3c,#102c21);
+  }
+  body:not(.theme-paper):not(.theme-sun) #manager-tuner-view .tuner-mic-button:not(.is-listening) {
+    background:linear-gradient(140deg,#efe2ff,var(--primary-bg));
+    color:var(--primary-ink);
+    border-color:#dfc6ff;
+    box-shadow:0 5px 17px #9964f324,inset 0 1px 0 #fff9;
+  }
+  #manager-tuner-view .tuner-reference-button {
+    background:var(--surface-elev);
+    border-color:var(--border-strong);
+  }
+  /* Stage cards are intentionally solid, without gradients beneath lyrics. */
+  body.manager-stage-active .stage-card {
+    position:relative;
+    margin-bottom:14px;
+    padding:16px;
+    border-radius:20px;
+    border:1px solid var(--border-strong);
+    background:var(--surface);
+    box-shadow:0 10px 24px #0002!important;
+  }
+  .stage-card .sheet-card-header {
+    padding:4px 0 12px;
+    border-bottom-color:var(--border-strong);
+  }
+  .stage-card .sheet-card-title {font-size:clamp(24px,5.4vw,34px);font-weight:820;letter-spacing:-.045em}
+  .stage-card .sheet-card-artist {font-size:13px;line-height:1.45;letter-spacing:.005em}
+  .stage-card .sheet-card-badges {gap:6px}
+  .stage-card .s-badge {font-size:11px;padding:6px 10px;background:var(--surface-elev)}
+  .stage-card .s-badge.teal,.stage-card .s-badge.rust {background:var(--accent-dim);color:var(--accent)}
+  .stage-card .sheet-body {padding-top:12px;padding-bottom:6px;line-height:1.65}
+  .stage-card .cif-chord {font-weight:800}
+  .stage-card .cif-chord-button:focus-visible {outline:1px solid var(--accent);outline-offset:2px}
+  .stage-card .cif-chord-button:active {color:var(--text)}
+  .stage-card .cif-sec {font-weight:800}
+  .stage-chords-details>summary {
+    min-height:34px;
+    padding:0 10px;
+    border:1px solid var(--border);
+    border-radius:10px;
+    background:var(--bg-solid);
+    color:var(--accent);
+  }
+  .stage-audio-tools {
+    min-height:44px;
+    padding:4px 6px;
+    border:1px solid var(--border);
+    background:var(--bg-solid);
+    border-radius:14px;
+  }
+  .stage-audio-tools .preview-toggle,
+  .stage-audio-tools .preview-option,
+  .stage-audio-tools .manager-audio-guide>summary {border-color:var(--border-strong);background:var(--surface-elev);border-radius:9px}
+  .stage-audio-tools .preview-option[aria-pressed="true"] {background:var(--accent-dim);border-color:var(--accent);color:var(--accent)}
+  .stage-audio-tools .preview-toggle.is-running {background:var(--accent-dim)}
+  .stage-audio-tools .preview-beat.active {background:var(--accent-dim)}
+  .manager-stage-actions>button,.stage-more-menu>summary {
+    min-height:40px;
+    border:1px solid var(--border);
+    background:var(--surface);
+    border-radius:11px;
+  }
+  .stage-counter .stage-position {
+    padding:5px 9px;
+    border-radius:999px;
+    border:1px solid var(--border);
+    background:var(--bg-solid);
+    color:var(--text);
+  }
+  body.manager-stage-active .thumb-bar {
+    border:1px solid var(--border-strong);
+    border-radius:17px;
+    box-shadow:0 6px 18px #0005,inset 0 1px 0 #fff1;
+  }
+  .thumb-bar #stage-prev,.thumb-bar #stage-next {
+    min-height:40px;
+    min-width:44px;
+    background:var(--surface-elev);
+    border:1px solid var(--border);
+    color:var(--text);
+    border-radius:12px;
+  }
+  .thumb-bar .scroll-speed-control .speed-step {min-height:38px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text-muted)}
+  .thumb-bar .scroll-speed-control #stage-scroll {
+    min-height:40px;
+    border-color:var(--border-strong);
+    background:var(--primary-bg);
+    color:var(--primary-ink);
+    border-radius:11px;
+  }
+  .thumb-bar .scroll-speed-control #stage-scroll.is-running {
+    background:var(--accent-dim);
+    color:var(--accent)!important;
+    border-color:var(--accent)!important;
+  }
+  .thumb-bar .scroll-speed-control #stage-scroll .scroll-speed-label {color:inherit;font-variant-numeric:tabular-nums}
+  .stage-more-panel {
+    max-width:min(360px,calc(100vw - 22px));
+    min-width:242px;
+    padding:10px;
+    border-radius:19px;
+  }
+  .stage-more-panel>button,.stage-more-panel>a,.stage-font-tools>button {min-height:44px;font-size:13px}
+  .stage-font-tools>button {border:1px solid var(--border)}
+  .stage-more-panel .stage-switch .chip {min-height:40px;font-size:11px}
+  .stage-countdown-card {
+    border:1px solid var(--border-strong);
+    border-radius:29px;
+    background:var(--surface);
+    box-shadow:0 18px 48px #0006!important;
+  }
+  .stage-countdown-now {border:2px solid var(--accent);color:var(--accent);box-shadow:0 0 25px var(--accent-dim)}
+  /* Modal surfaces: always legible when opened over bright sheets or hands. */
+  :is(.settings-sheet,.tuner-tuning-sheet,.stage-tone-sheet,.stage-chord-sheet,.v51-preview-dialog,.modal-box,.stage-more-panel,.manager-guide-controls) {
+    border:1px solid var(--border-strong);
+    box-shadow:0 20px 60px #0005;
+    color:var(--text);
+  }
+  body:not(.theme-paper):not(.theme-sun) :is(.settings-sheet,.tuner-tuning-sheet,.stage-tone-sheet,.stage-chord-sheet,.v51-preview-dialog,.modal-box,.stage-more-panel,.manager-guide-controls) {
+    background:linear-gradient(160deg,#292136,#191622 52%);
+  }
+  :is(.settings-sheet,.tuner-tuning-sheet,.stage-tone-sheet,.stage-chord-sheet) {
+    border-radius:24px;
+    overscroll-behavior:contain;
+    scrollbar-gutter:stable;
+    max-height:min(88vh,760px);
+    max-height:min(88dvh,760px);
+    overflow:auto;
+  }
+  :is(.settings-sheet h2,.tuner-sheet-header h2,.stage-sheet-header h2) {
+    font-size:23px;
+    font-weight:800;
+    letter-spacing:-.035em;
+  }
+  :is(.settings-close,.stage-sheet-close,.tuner-sheet-close) {
+    min-width:44px;height:44px;min-height:44px;
+    border:1px solid var(--border);
+    border-radius:14px;
+    background:var(--surface-elev);
+  }
+  .settings-action {min-height:60px;padding:10px 8px}
+  .settings-action strong {font-size:14px}
+  .settings-action small {font-size:12px;line-height:1.35}
+  .settings-action b {color:var(--accent)}
+  .settings-location-controls input {font-size:16px;min-height:44px}
+  .settings-location-controls button,.settings-gps-button {min-height:44px;font-size:12px}
+  .settings-info span {line-height:1.45}
+  .tuner-preset {min-height:58px;padding:9px 12px;border-radius:14px}
+  .tuner-preset strong {font-size:13px}
+  .tuner-preset small {font-size:11px}
+  .tuner-preset.active {border-color:var(--accent);background:var(--accent-dim)}
+  .stage-sheet-key-control {margin:0 0 12px;padding:13px 0}
+  .stage-sheet-key-control button {height:48px}
+  .stage-sheet-key-value strong {font-size:22px;color:var(--accent)}
+  .stage-sheet-key-value small {font-size:12px}
+  .stage-capo-option {min-height:68px;border-radius:15px}
+  .stage-capo-option strong {font-size:16px}
+  .stage-capo-option small {font-size:9px;line-height:1.15;text-align:center}
+  .stage-capo-option.active {border-color:var(--accent);background:var(--accent-dim)}
+  .stage-chord-diagram {border-radius:20px;background:radial-gradient(ellipse,var(--accent-dim),transparent 68%),var(--bg-solid)}
+  .stage-chord-hear {min-height:48px}
+  /* Forms remain calm and legible, with iOS-sized inputs and clear action groups. */
+  #manager-song-form-view .manager-form,#manager-sync-view .manager-sync-card {
+    border:1px solid var(--border-strong);
+    border-radius:23px;
+    padding:clamp(16px,3vw,30px);
+    background:var(--surface);
+  }
+  .manager-form-heading {
+    padding-bottom:14px;
+    border-bottom:1px solid var(--border);
+  }
+  .manager-form-heading .manager-eyebrow,#manager-sync-view .manager-eyebrow {display:block!important;color:var(--accent);font-size:10px;letter-spacing:.13em}
+  :is(.manager-form-heading h2,#manager-sync-view h2) {font-size:clamp(24px,5.7vw,31px);font-weight:830;letter-spacing:-.045em}
+  .manager-form-heading .btn {min-height:44px}
+  .manager-form-grid {gap:16px}
+  :is(#manager-song-form-view,#manager-sync-view) .manager-form label {font-size:13px;line-height:1.4}
+  :is(#manager-song-form-view,#manager-sync-view) :is(input:not([type="checkbox"]):not([type="hidden"]),textarea,select) {
+    font-size:16px;
+    padding:11px 12px;
+    min-height:47px;
+    border-radius:13px;
+    border-color:var(--border-strong);
+  }
+  .manager-playlist-assignment {border-radius:15px;padding:12px}
+  .manager-form-import-toggle {justify-content:flex-start;color:var(--accent);background:var(--accent-dim);min-height:44px;border-color:var(--border-strong)}
+  .manager-import-panel {padding:14px;background:var(--bg-solid);border-radius:17px}
+  .manager-import-head strong {font-size:14px}
+  .manager-import-head small {font-size:11px}
+  .manager-import-results h3 {font-size:12px;color:var(--accent)}
+  .manager-import-results pre {font-size:11px}
+  .manager-form-actions .btn {min-height:46px;border-radius:13px}
+  .manager-transpose {border:1px solid var(--border);padding:3px;border-radius:13px;background:var(--bg-solid)}
+  .manager-sync-card .manager-form {box-shadow:none;background:none;padding:0}
+  #manager-sync-view .manager-sync-card>p:not(.manager-eyebrow) {font-size:14px}
+  body.manager-tools-active :is(.glass-card,.paper-frame,.audit-banner,.audit-item) {
+    border-radius:18px;
+  }
+  body.manager-tools-active .glass-card {
+    border-color:var(--border-strong);
+    background:var(--surface);
+    padding:clamp(12px,2vw,22px);
+  }
+  body.manager-tools-active .pane-head h3 {font-size:16px;color:var(--text)}
+  body.manager-tools-active :is(.paste-box,.audit-grid .audit-item) {border-color:var(--border-strong);background:var(--bg-solid)}
+  body.manager-tools-active .pane-head .btn {min-height:40px;border-radius:12px}
+  /* Mobile: solid layers avoid Safari backdrop overdraw; unchanged tuner geometry
+     and safe areas, no new viewport units or transforms on positioning ancestors. */
+  @media (max-width:1023px) {
+    #v5-tool-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .v5-tool-tile {min-height:140px;padding:13px}
+    .v5-tool-icon {width:44px;height:44px}
+    .v5-tool-icon svg {width:24px;height:24px}
+    .v5-tool-tile strong {font-size:15px}
+    :is(.settings-sheet,.tuner-tuning-sheet,.stage-tone-sheet,.stage-chord-sheet){border-radius:24px 24px 0 0}
+    :is(.settings-sheet,.tuner-tuning-sheet,.stage-tone-sheet,.stage-chord-sheet,.stage-more-panel,.v51-preview-dialog) {
+      -webkit-backdrop-filter:none!important;
+      backdrop-filter:none!important;
+    }
+    body.manager-stage-active .stage-card {padding:12px;border-radius:16px}
+    .stage-card .sheet-card-header {padding-bottom:9px}
+    .manager-stage-actions {grid-template-columns:auto minmax(0,1fr) 40px 40px;gap:5px}
+    .stage-more-panel {top:calc(109px + env(safe-area-inset-top));max-height:calc(100dvh - 196px - env(safe-area-inset-bottom))}
+    .stage-card .s-badge {font-size:10px;padding:5px 7px}
+    .stage-audio-tools {gap:5px}
+    .stage-card .sheet-body {padding-top:9px}
+  }
+  @media(max-width:430px) {
+    .v5-tools-intro {padding:19px 15px;border-radius:21px}
+    .v5-tools-intro h1 {font-size:32px}
+    .v5-tool-tile {min-height:135px;grid-template-rows:auto auto 1fr;padding:12px;border-radius:18px;gap:5px}
+    .v5-tool-tile small {font-size:11px}
+    #v5-tool-panel {padding:14px;border-radius:20px}
+    .v5-panel-header {gap:6px}
+    .v6-panel-name {gap:7px}
+    .v6-panel-name .v5-tool-icon{width:36px;height:36px;border-radius:12px}
+    .v6-panel-name .v5-tool-icon svg{width:20px;height:20px}
+    .v5-panel-header .v5-action {padding:8px;font-size:11px}
+    .v5-tempo-display {min-height:132px;margin-bottom:14px}
+    .v5-tempo-number {font-size:73px}
+    .v5-tool-panel .v5-controls {gap:7px}
+    .v5-beats,.v5-rhythm-steps {gap:7px;padding:8px}
+    body.manager-stage-active .thumb-bar {gap:5px;padding-inline:6px}
+    .thumb-bar .scroll-speed-control {gap:4px}
+    .thumb-bar .scroll-speed-control .speed-step {flex-basis:30px;min-width:30px}
+    .thumb-bar .scroll-speed-control #stage-scroll {min-width:75px}
+  }
+  @media(max-width:360px) {
+    .v5-tool-tile {padding:10px;min-height:135px;gap:5px}
+    .v5-tool-tile strong {font-size:14px}
+    .v5-tool-tile small {font-size:11px}
+    .v5-panel-header h2 {font-size:19px}
+    .v6-panel-name .v5-tool-icon{display:none}
+    .v5-minicard {padding:9px}
+    .stage-card .sheet-card-title {font-size:23px}
+    .thumb-bar .scroll-speed-control .speed-step {flex-basis:26px;min-width:26px}
+    .thumb-bar .scroll-speed-control #stage-scroll {min-width:70px}
+    .stage-more-panel {max-width:calc(100vw - 16px)}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    :is(.settings-backdrop,.tuner-sheet-backdrop,.stage-tone-sheet-backdrop,.stage-chord-backdrop):not(.hidden) > section {
+      animation:v6-drawer-in .24s cubic-bezier(.16,1,.3,1) both;
+    }
+    @keyframes v6-drawer-in {from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+  }
+  @media(prefers-reduced-motion:reduce) {
+    :is(.v5-tool-tile,.v6-tool-arrow,.v5-beat,.v5-step) {transition:none!important;animation:none!important}
+  }
+}

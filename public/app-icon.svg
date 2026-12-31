@@ -1,1 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="p" x2="1" y2="1"><stop stop-color="#f1d6ff"/><stop offset="1" stop-color="#9974df"/></linearGradient></defs><rect width="512" height="512" rx="144" fill="#221b32"/><path d="M98 156C98 70 414 70 414 156c0 94-106 250-158 250S98 250 98 156Z" fill="url(#p)"/><path d="m172 235 64 64 119-141" fill="none" stroke="#221b32" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="night" x1="82" y1="18" x2="465" y2="492" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2e233f"/><stop offset=".48" stop-color="#16111e"/><stop offset="1" stop-color="#0d0b13"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="91" y1="55" x2="415" y2="450" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff0ff"/><stop offset=".28" stop-color="#c9abff"/><stop offset=".64" stop-color="#8861e3"/><stop offset="1" stop-color="#e69edc"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="114" y1="72" x2="339" y2="413" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#514068"/><stop offset=".48" stop-color="#302445"/><stop offset="1" stop-color="#1b1228"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="146" y1="190" x2="363" y2="279" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#e7d4ff"/><stop offset=".64" stop-color="#e2ccff"/><stop offset="1" stop-color="#f7e8ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="117" fill="#0d0b13"/>
+  <rect x="5" y="5" width="502" height="502" rx="112" fill="url(#night)" stroke="#b49ade" stroke-opacity=".2" stroke-width="2"/>
+  <!-- A guitar pick silhouette; broad shoulders and a rounded tapered point. -->
+  <path d="M256 74C338 74 414 104 422 159c10 65-59 176-117 234-18 18-35 28-49 28s-31-10-49-28C149 335 80 224 90 159c8-55 84-85 166-85Z" fill="#08060d" opacity=".35" transform="translate(0 13)"/>
+  <path d="M256 74C338 74 414 104 422 159c10 65-59 176-117 234-18 18-35 28-49 28s-31-10-49-28C149 335 80 224 90 159c8-55 84-85 166-85Z" fill="url(#glass)" stroke="url(#rim)" stroke-width="18"/>
+  <path d="M113 155c18-41 80-62 143-62 41 0 85 9 114 24" fill="none" stroke="#eddcff" stroke-opacity=".28" stroke-width="5" stroke-linecap="round"/>
+  <!-- The rising string resolves into a check; two smaller echoes suggest vibrating strings. -->
+  <path d="m155 230 72 72 137-157" fill="none" stroke="#0c0913" stroke-opacity=".45" stroke-width="49" stroke-linecap="round" stroke-linejoin="round" transform="translate(1 6)"/>
+  <path d="m155 230 72 72 137-157" fill="none" stroke="url(#mark)" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m163 292 48 48" fill="none" stroke="#bd95fb" stroke-width="18" stroke-linecap="round" opacity=".9"/>
+  <path d="m216 186 23 23 79-90" fill="none" stroke="#b09bec" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" opacity=".58"/>
+</svg>

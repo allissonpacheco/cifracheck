@@ -16,3 +16,13 @@ test('rotas e novos assets são carregados pelo HTML e app',()=>{
  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);
  assert.deepEqual(ids.filter((id,i)=>ids.indexOf(id)!==i),[]);
 });
+
+test('V6: design modular e arte local carregados no shell',()=>{
+ const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const sw=fs.readFileSync(path.join(root,'service-worker.js'),'utf8');
+ const files=['styles/v6-tokens.css','styles/v6-shell.css','styles/v6-studio.css','studio-hero.webp'];
+ for(const file of files){assert(html.includes(file),file);assert(sw.includes(file),file);}
+ const order=files.slice(0,3).map(file=>html.indexOf(file));
+ assert(order[0]<order[1]&&order[1]<order[2]);
+ assert(sw.includes('cifracheck-shell-v20'));assert(sw.includes('cifracheck-shell-v19'));
+});

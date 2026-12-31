@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cifra Check">
-  <meta name="theme-color" content="#0b0b10">
+  <meta name="theme-color" content="#0d0b13">
   <meta name="description" content="Caderno de cifras, playlists, palco e afinador offline.">
   <title>Cifra Check — Estúdio de bolso</title>
   <link rel="manifest" href="./manifest.webmanifest">
@@ -16,10 +16,13 @@
   <link rel="stylesheet" href="./styles/views.css">
   <link rel="stylesheet" href="./styles/tuner.css">
   <link rel="stylesheet" href="./styles/v5.css">
+  <link rel="stylesheet" href="./styles/v6-tokens.css">
+  <link rel="stylesheet" href="./styles/v6-shell.css">
+  <link rel="stylesheet" href="./styles/v6-studio.css">
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
-<div id="cifra-startup" style="position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#0b0b10;color:#f4f1fa;padding:24px;text-align:center;font-family:system-ui,sans-serif">
+<div id="cifra-startup" style="position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#0d0b13;color:#f4f1fa;padding:24px;text-align:center;font-family:system-ui,sans-serif">
   <div><img src="/apple-touch-icon.png" alt="" width="76" height="76" style="border-radius:22px"><h2 style="margin:16px 0 5px">Cifra Check</h2><p id="cifra-startup-status" style="color:#c7bbdc">Abrindo seu estúdio…</p><button id="cifra-startup-retry" hidden style="min-height:44px;border:0;border-radius:12px;padding:12px 20px;background:#e3ceff;color:#241536;font-weight:700" type="button">Tentar novamente</button></div>
 </div>
 <script>
@@ -44,7 +47,7 @@
     <div class="brand">
       <div class="brand-badge"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 4v16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M17 4v16" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg></div>
       <div>
-        <h1>Cifra Check V5</h1>
+        <h1>Cifra Check</h1>
         <p id="v5-library-count">Repertório • Zero pestana</p>
       </div>
     </div>
@@ -191,28 +194,38 @@
 
 <main id="app-home-screen" class="manager-home">
   <section id="manager-home-view" class="manager-view manager-home-view">
+    <header class="v6-home-welcome">
+      <div><span class="v6-overline"><span class="v6-status-light" aria-hidden="true"></span> Seu estúdio pessoal</span>
+        <p id="home-greeting" class="home-greeting">Boa noite, Pacheco</p></div>
+      <button type="button" class="home-weather" id="home-weather-refresh" aria-label="Atualizar local e clima">
+        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.3 7-12a7 7 0 1 0-14 0c0 6.7 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></svg>
+        <span id="home-weather-label">Linhares - ES · clima local</span>
+      </button>
+    </header>
     <form id="manager-home-search-form" class="home-search">
       <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
       <input id="manager-home-search" type="search" placeholder="Buscar música, artista ou cifra..." autocomplete="off" aria-label="Buscar no repertório">
       <button type="submit" aria-label="Buscar músicas"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
     </form>
 
-    <section class="home-hero">
+    <section class="home-hero" aria-labelledby="home-hero-title">
       <div class="home-hero-copy">
-        <p id="home-greeting" class="home-greeting">Boa noite, Pacheco</p>
-        <h1>É hora de tocar<span class="v5-hero-period">.</span></h1><p class="v5-hero-caption">Seu repertório. Seu ritmo.</p>
-        <button type="button" class="home-weather" id="home-weather-refresh" aria-label="Atualizar local e clima">
-          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.3 7-12a7 7 0 1 0-14 0c0 6.7 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></svg>
-          <span id="home-weather-label">Linhares - ES · clima local</span>
-        </button>
-        <button type="button" class="btn btn-primary home-hero-play" data-home-action="continue">Continuar tocando <span aria-hidden="true">→</span></button>
+        <span class="v6-hero-kicker"><i aria-hidden="true"></i> Modo estúdio</span>
+        <h1 id="home-hero-title">É hora<br>de tocar<span class="v5-hero-period">.</span></h1>
+        <p class="v5-hero-caption">Cada acorde conta.</p>
+        <button type="button" class="btn btn-primary home-hero-play" data-home-action="continue"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7z"/></svg>Continuar tocando <span aria-hidden="true">→</span></button>
       </div>
-      <svg class="home-hero-art" viewBox="0 0 260 220" aria-hidden="true">
- <defs><linearGradient id="v5Pick" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f2dbff"/><stop offset=".48" stop-color="#ad8eee"/><stop offset="1" stop-color="#6f40ac"/></linearGradient><linearGradient id="v5Wave" x1="0" x2="1"><stop stop-color="#d8b9ff" stop-opacity="0"/><stop offset="1" stop-color="#f1d6ff" stop-opacity=".7"/></linearGradient></defs>
- <g fill="none" stroke="url(#v5Wave)" stroke-width="1.8"><path d="M2 37C85 17 104 183 258 90"/><path d="M0 61c85-22 107 145 260 52"/><path d="M3 85c75-11 110 141 255 52"/></g>
- <g transform="translate(133 110) rotate(22)"><path d="M-77-59Q-77-100 0-100T77-59C77-3 25 85 0 88-25 85-77-3-77-59Z" fill="#211531" opacity=".5" transform="translate(5 8)"/><path d="M-77-59Q-77-100 0-100T77-59C77-3 25 85 0 88-25 85-77-3-77-59Z" fill="url(#v5Pick)" stroke="#e7caff" stroke-width="1.4"/><path d="M-27-1l23 23 48-57" fill="none" stroke="#362349" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M-59-55q0-28 52-30" fill="none" stroke="white" stroke-opacity=".4" stroke-width="2" stroke-linecap="round"/></g></svg>
+      <img class="home-hero-art" src="./studio-hero.webp" alt="" aria-hidden="true" width="1200" height="800" decoding="async" fetchpriority="high">
+      <span class="v6-hero-edition" aria-hidden="true">CC<span></span>06</span>
     </section>
 
+    <div class="v6-home-stats" aria-label="Seu repertório em números">
+      <div><span id="home-stat-songs">—</span><small>Músicas</small></div>
+      <div><span id="home-stat-ready">—</span><small>Cifras prontas</small></div>
+      <div><span id="home-stat-favorites">—</span><small>Favoritas</small></div>
+    </div>
+
+    <div class="home-section-heading v6-shortcut-heading"><h2>Acesso rápido</h2><span>Seu som, em um toque</span></div>
     <nav class="home-shortcuts" aria-label="Atalhos">
       <button type="button" data-home-route="library"><span class="home-shortcut-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20"/></svg></span><small>Músicas</small></button>
       <button type="button" data-home-route="playlists"><span class="home-shortcut-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h8"/><path d="m17 15 4 3-4 3z"/></svg></span><small>Playlists</small></button>
@@ -221,6 +234,7 @@
       <button type="button" data-manager-view="song-form"><span class="home-shortcut-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><small>Nova +</small></button>
     </nav>
 
+    <div class="home-section-heading v6-feature-heading"><h2>Sua sessão</h2><span>De onde você parou</span></div>
     <div class="home-feature-grid">
       <section class="home-card home-continue-card">
         <div class="home-card-title"><div><p class="manager-eyebrow">Continue de onde parou</p><h2 id="home-last-title">Seu repertório espera</h2></div>
@@ -241,9 +255,9 @@
     <section class="home-suggestions">
       <div class="home-section-heading"><h2>Sugestões rápidas</h2><span>para hoje</span></div>
       <div class="home-suggestion-row">
-        <button type="button" class="home-suggestion-card" data-home-action="favorites"><strong>Favoritas</strong><small>Suas escolhidas</small></button>
-        <button type="button" class="home-suggestion-card" data-home-action="random"><strong>Aleatória</strong><small>Surpreenda o repertório</small></button>
-        <button type="button" class="home-suggestion-card" id="home-daily-playlist" data-home-action="daily"><strong id="home-daily-title">Playlist do dia</strong><small id="home-daily-subtitle">Abra uma sequência</small></button>
+        <button type="button" class="home-suggestion-card v6-suggest-favorite" data-home-action="favorites"><span class="v6-suggest-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20 4.8 13a4.8 4.8 0 0 1 7.2-6.3 4.8 4.8 0 0 1 7.2 6.3z"/></svg></span><strong>Favoritas</strong><small>Suas escolhidas</small></button>
+        <button type="button" class="home-suggestion-card v6-suggest-random" data-home-action="random"><span class="v6-suggest-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3l12 10h3m-5-4 5 4-5 4M3 17h3l4-3m4-4 4-3h3m-5-4 5 4-5 4"/></svg></span><strong>Aleatória</strong><small>Descobrir</small></button>
+        <button type="button" class="home-suggestion-card v6-suggest-daily" id="home-daily-playlist" data-home-action="daily"><span class="v6-suggest-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h7m4-4 6 4-6 4z"/></svg></span><strong id="home-daily-title">Playlist do dia</strong><small id="home-daily-subtitle">Abra uma sequência</small></button>
       </div>
       <div class="home-rhythm-chips" aria-label="Filtrar por batida">
         <button type="button" data-home-rhythm="B1">B1</button><button type="button" data-home-rhythm="B2">B2</button>
@@ -253,15 +267,22 @@
   </section>
 
   <section id="manager-library-view" class="manager-view hidden">
-    <div class="manager-library-tools">
-      <input id="manager-library-search" class="search-input" type="search" placeholder="Buscar música, artista..." autocomplete="off">
+    <header class="v6-page-intro">
+      <span class="v6-overline"><span class="v6-status-light" aria-hidden="true"></span> Coleção pessoal</span>
+      <h1>Repertório<span>.</span></h1><p>O seu mundo em cifras.</p>
+    </header>
+    <div class="v6-library-filter-surface">
+      <div class="manager-library-tools">
+        <svg class="ui-icon v6-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+        <input id="manager-library-search" class="search-input" type="search" placeholder="Buscar música, artista..." autocomplete="off" aria-label="Buscar músicas">
+      </div>
+      <label class="manager-tag-filter-row" aria-label="Filtrar por momento ou tag">
+        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.5 7.5v5L10 19v-6.5L4 5Z"/></svg>
+        <select id="manager-tag-filter">
+          <option value="">Todas as tags</option>
+        </select>
+      </label>
     </div>
-    <label class="manager-tag-filter-row" aria-label="Filtrar por momento ou tag">
-      <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.5 7.5v5L10 19v-6.5L4 5Z"/></svg>
-      <select id="manager-tag-filter">
-        <option value="">Todas as tags</option>
-      </select>
-    </label>
     <div class="manager-quick-filters" aria-label="Filtros rápidos">
       <button type="button" class="quick-filter active" data-quick-filter="all">Todas</button>
       <button type="button" class="quick-filter" data-quick-filter="favorites">Favoritas</button>
@@ -270,17 +291,23 @@
       <button type="button" class="quick-filter" data-quick-filter="B3">B3</button>
       <button type="button" class="quick-filter" data-quick-filter="B4">B4</button>
     </div>
+    <div class="v6-library-results"><h2>Suas músicas</h2><span id="library-result-count" aria-live="polite"></span></div>
     <div id="manager-song-list" class="manager-song-list" aria-live="polite"></div>
   </section>
 
   <section id="manager-playlists-view" class="manager-view hidden">
+    <header class="v6-page-intro">
+      <span class="v6-overline"><span class="v6-status-light" aria-hidden="true"></span> Crie sua sequência</span>
+      <h1>Setlists<span>.</span></h1><p>Do primeiro acorde ao último bis.</p>
+    </header>
     <form id="manager-playlist-form" class="manager-create-playlist">
       <label for="manager-playlist-name">Nova playlist</label>
       <div class="manager-inline-form">
         <input id="manager-playlist-name" type="text" maxlength="60" placeholder="Nome da playlist" required>
-        <button class="btn btn-primary" type="submit">Criar</button>
+        <button class="btn btn-primary" type="submit"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Criar</button>
       </div>
     </form>
+    <div class="v6-library-results"><h2>Suas playlists</h2></div>
     <div id="manager-playlist-list" class="manager-playlist-list"></div>
   </section>
 
@@ -488,8 +515,8 @@
 
 <header id="global-header" class="global-header">
   <a class="global-header-brand" href="#" data-global-route="home" aria-label="Cifracheck - Início">
-    <svg class="global-header-logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="15" fill="#221b32"/><path d="M9 15C9 7 39 7 39 15c0 9-10 23-15 23S9 24 9 15Z" fill="#a98af4"/><path d="M16 22l6 6 11-13" fill="none" stroke="#21182f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span class="v5-wordmark">Cifra<span>Check</span></span>
+    <img class="global-header-logo" src="./app-icon.svg" alt="" width="38" height="38">
+    <span class="v5-wordmark">Cifra<span>Check</span><small>ESTÚDIO</small></span>
   </a>
   <div class="global-header-actions">
     <button type="button" class="global-header-theme" data-global-action="theme" aria-label="Alternar tema" title="Alternar tema">

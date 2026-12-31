@@ -310,7 +310,9 @@
       name === "sync" ? "settings" : name === "tools" ? "tools" :
       (name === "library" || name === "song-form") ? "library" : "";
     document.querySelectorAll(".global-nav-item[data-global-route]").forEach(button => {
-      button.classList.toggle("active", button.dataset.globalRoute === activeRoute);
+      const current = button.dataset.globalRoute === activeRoute;
+      button.classList.toggle("active", current);
+      if (current) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
     });
     const viewId = {
       home: "manager-home-view",
@@ -341,7 +343,9 @@
     switchTab("stage");
     document.querySelectorAll(".bottom-tabs button").forEach(button => button.classList.remove("active"));
     document.querySelectorAll(".global-nav-item[data-global-route]").forEach(button => {
-      button.classList.toggle("active", button.dataset.globalRoute === "library");
+      const current = button.dataset.globalRoute === "library";
+      button.classList.toggle("active", current);
+      if (current) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
     });
     syncPlaylistPlayback();
   }
@@ -352,7 +356,9 @@
     document.body.classList.remove("manager-tuner-active", "manager-settings-active");
     document.body.classList.add("manager-tools-active");
     document.querySelectorAll(".global-nav-item[data-global-route]").forEach(button => {
-      button.classList.toggle("active", button.dataset.globalRoute === "settings");
+      const current = button.dataset.globalRoute === "settings";
+      button.classList.toggle("active", current);
+      if (current) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
     });
     switchTab(name);
     const workspace = document.querySelector(".workspace");
@@ -419,10 +425,20 @@
     }
   }
 
+  // Keep the new visual stats derived from the same state as the library.
+  function setText(id, value) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = String(value);
+  }
+
   function renderHome() {
     const greeting = document.getElementById("home-greeting");
     const hour = new Date().getHours();
     if (greeting) greeting.textContent = (hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite") + ", Pacheco";
+
+    setText("home-stat-songs", state.songs.length);
+    setText("home-stat-ready", state.songs.filter(song => String(getMasterSong(song)?.rawText || "").trim()).length);
+    setText("home-stat-favorites", state.songs.filter(song => song.favorite).length);
 
     const entry = HOME_RESENHA[homeResenhaIndex % HOME_RESENHA.length];
     const category = document.getElementById("home-resenha-category");
@@ -496,6 +512,7 @@
       const corpus = normalizeSearch([song.title, song.artist, song.rawText, song.origKey, song.keyOverride, song.tag, song.rhythm, song.bpm, song.practice && song.practice.status].join(" "));
       return corpus.includes(query);
     });
+    setText("library-result-count", results.length + (results.length === 1 ? " música" : " músicas"));
     if (!results.length) {
       list.innerHTML = '<div class="manager-empty">Nenhuma música corresponde à busca.</div>';
       return;
@@ -510,8 +527,9 @@
         '><span>' + escapeHtml(playlist.name) + "</span></label>"
       ).join("");
       const favoriteLabel = song.favorite ? "★ Favorita" : "☆ Favoritar";
-      return '<article class="manager-song-row" data-song-row="' + escapeHtml(song.id) + '">' +
+      return '<article class="manager-song-row' + (song.favorite ? ' is-favorite' : '') + '" data-song-row="' + escapeHtml(song.id) + '">' +
         '<button type="button" class="manager-song-open" data-open-song="' + escapeHtml(song.id) + '">' +
+        '<span class="v6-song-cover" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M9 18V6l12-3v12M9 18c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2zm12-3c0 1.1-1.3 2-3 2s-3-.9-3-2 1.3-2 3-2 3 .9 3 2z"/></svg></span>' +
         '<span class="manager-song-meta"><strong>' + escapeHtml(song.title) + "</strong><small>" +
         escapeHtml(song.artist || "Artista não informado") + " · " + escapeHtml(key) + (song.bpm ? " · " + escapeHtml(song.bpm) + " BPM" : "") + "</small></span>" +
         (badge ? '<span class="manager-song-tag manager-song-tag-exception">' + escapeHtml(badge) + "</span>" : "") +
@@ -554,7 +572,7 @@
         "</div></div>"
       ).join("") : '<div class="manager-empty">Setlist vazia. Adicione músicas pela biblioteca.</div>';
       return '<article class="manager-playlist-card" data-playlist-card="' + escapeHtml(playlist.id) + '">' +
-        '<div class="manager-playlist-head"><div class="manager-playlist-title"><h3>' + escapeHtml(playlist.name) +
+         '<div class="manager-playlist-head"><span class="v6-playlist-cover" aria-hidden="true"><svg viewBox="0 0 24 24" class="ui-icon"><path d="M3 5h15M3 10h15M3 15h9m5-2 5 4-5 4z"/></svg></span><div class="manager-playlist-title"><h3>'  + escapeHtml(playlist.name) +
         '</h3><small class="manager-playlist-count">' + songs.length + (songs.length === 1 ? " música" : " músicas") + durationLabel +
         "</small></div><div class=\"manager-inline-actions\">" +
         '<button type="button" class="btn btn-primary" data-playlist-play="' + escapeHtml(playlist.id) + '" ' +
@@ -884,6 +902,15 @@
       const playlist = playlists.find(item => item.id === playlistId);
       if (playlist) playbackContext.index = playlist.songIds.indexOf(song.id);
     }
+    v3PreviousCapo = null;
+    rememberLastPlayed(song);
+    setStageView();
+    renderSidebar();
+    syncPlaylistPlayback();
+  }
+
+  function rememberLastPlayed(song = getSong(state.selectedId)) {
+    if (!song) return;
     const activePlaylist = playbackContext && playlists.find(item => item.id === playbackContext.playlistId);
     const songPosition = activePlaylist
       ? Math.max(0, activePlaylist.songIds.indexOf(song.id)) + 1
@@ -900,9 +927,6 @@
     } catch (error) {
       console.warn("Não foi possível salvar a última música tocada:", error);
     }
-    setStageView();
-    renderSidebar();
-    syncPlaylistPlayback();
   }
 
   function currentPlaylistSongs() {
@@ -2089,6 +2113,7 @@
     getAllAudio,
     putAudio,
     navigate: managerView,
+    rememberLastPlayed,
     refresh: () => {
       renderLibrary();
       renderPlaylists();
