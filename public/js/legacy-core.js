@@ -1098,16 +1098,20 @@ function exportMobileHtml() {
   toast("HTML mobile completo exportado!");
 }
 
+// app.js imports classic scripts after DOMContentLoaded; bind stage controls
+// immediately to the existing HTML, without re-running legacy startup.
+document.getElementById("stage-prev").addEventListener("click", () => v3Move(-1));
+document.getElementById("stage-next").addEventListener("click", () => v3Move(1));
+document.getElementById("stage-font").addEventListener("click", () => {
+    v3Font = v3Font >= 18 ? 12 : v3Font + 2;
+    renderV3Stage();
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".bottom-tabs button").forEach(b => b.addEventListener("click", () => {
     if (["stage", "queue", "editor", "system"].includes(b.dataset.mobileTab)) switchV3MobileTab(b.dataset.mobileTab);
   }));
-  document.getElementById("stage-prev").addEventListener("click", () => v3Move(-1));
-  document.getElementById("stage-next").addEventListener("click", () => v3Move(1));
-  document.getElementById("stage-font").addEventListener("click", () => {
-    v3Font = v3Font >= 18 ? 12 : v3Font + 2;
-    renderV3Stage();
-  });
+
   if (window.innerWidth <= 1023) switchV3MobileTab("stage");
   const auditPane = document.getElementById("tab-audit");
   if (auditPane && !document.getElementById("btn-export-mobile")) {

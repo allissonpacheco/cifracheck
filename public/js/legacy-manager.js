@@ -501,6 +501,7 @@
     const filter = document.getElementById("manager-tag-filter");
     if (!list || !search || !filter) return;
     renderTagFilter();
+    setText("settings-song-count", state.songs.length + (state.songs.length === 1 ? " música" : " músicas") + " · funciona offline neste aparelho");
     const normalizeSearch = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
     const query = normalizeSearch(search.value.trim());
     const tag = filter.value;

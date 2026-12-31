@@ -206,7 +206,7 @@
     .global-nav-item span,body.nav-expanded .global-nav-item span { font-size:10px;font-weight:680; }
     body.manager-home-active:not(.manager-tuner-active) #app-home-screen{padding:calc(74px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) calc(100px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));}
     .manager-home-view{gap:15px}
-    .v6-home-welcome .home-weather{max-width:47%;align-self:flex-end;font-size:11px;min-height:44px; }
+    .v6-home-welcome .home-weather{max-width:100%;align-self:flex-end;font-size:11px;min-height:38px; }
     .home-hero{padding:20px!important;}
     .home-hero-copy{max-width:76%;}
     .home-hero .home-hero-art{object-position:right 60%;}
